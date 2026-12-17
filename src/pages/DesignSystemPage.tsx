@@ -26,17 +26,17 @@ import type { TranslationKey } from "../i18n/uz";
 import { Page } from "../app/Page";
 
 const SWATCHES = [
-  ["--bg-0", "#0b0c0f"],
-  ["--bg-2", "#171a20"],
-  ["--bg-4", "#262a33"],
-  ["--border-2", "#2e323c"],
-  ["--text-1", "#eceef3"],
-  ["--text-2", "#a7abb8"],
-  ["--accent", "#8b5cf6"],
-  ["--cyan", "#22d3ee"],
+  ["--bg-0", "#070708"],
+  ["--bg-2", "#141416"],
+  ["--bg-4", "#242428"],
+  ["--border-2", "#2b2b30"],
+  ["--text-1", "#ededee"],
+  ["--text-2", "#a9a9b1"],
+  ["--accent", "#c1121f"],
+  ["--cyan", "#ff6b76"],
   ["--success", "#34d399"],
-  ["--warning", "#fbbf24"],
-  ["--danger", "#f87171"],
+  ["--warning", "#facc15"],
+  ["--danger", "#fb7196"],
   ["--info", "#60a5fa"],
 ] as const;
 

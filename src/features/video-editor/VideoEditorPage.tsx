@@ -1,270 +1,244 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
-import { Badge, Button, EmptyState, Icon, IconButton, Modal, Notice, Select, cx, useToast } from "../../design-system";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from "react";
+import { Badge, Button, Icon, Modal, Select, cx } from "../../design-system";
 import { useI18n } from "../../i18n/i18n-context";
+import { useMediaQuery } from "../../lib/useMediaQuery";
+import { AiPanel } from "./components/AiPanel";
+import { ClipInspector } from "./components/ClipInspector";
+import { ExportDialog } from "./components/ExportDialog";
+import { ImportDialog } from "./components/ImportDialog";
+import { MediaLibrary } from "./components/MediaLibrary";
+import { PreviewPlayer } from "./components/PreviewPlayer";
+import { Timeline } from "./components/Timeline";
+import { AUDIO_ACCEPT, VIDEO_ACCEPT } from "./media/validateFile";
+import { useMediaLibrary } from "./media/useMediaLibrary";
+import { createPlaybackStore } from "./timeline/playbackStore";
+import { totalDuration } from "./timeline/timelineMath";
+import { findClip, initialHistory, timelineReducer } from "./timeline/timelineReducer";
+import { RATIOS, type ExportSettings, type MediaItem, type Ratio, type Track } from "./types";
 import "./video-editor.css";
 
 /*
- * Video Editor (1-bosqichdagi App.tsx dan ko'chirildi, mantiq saqlangan).
- * Hozircha hammasi faqat brauzer xotirasida ishlaydi: server, AI va eksport ulanmagan.
- * To'liq interfeys 3-bosqichda quriladi.
+ * Video Editor sahifasi: barcha qismlarni birlashtiradi.
+ * Hamma narsa shu brauzerda ishlaydi: fayllar serverga yuborilmaydi, loyiha saqlanmaydi (7-bosqich).
+ * AI montaj 8-bosqichda, haqiqiy MP4 eksport 6-bosqichda qo'shiladi.
  */
 
-type MediaItem = {
-  id: string;
-  name: string;
-  url: string;
-  file: File;
-  type: "video" | "audio";
-};
-
-type Clip = {
-  id: string;
-  mediaId: string;
-};
-
-type Track = "video" | "audio";
-
-const RATIOS = ["16:9", "9:16", "1:1"] as const;
-type Ratio = (typeof RATIOS)[number];
+type MobileTab = "media" | "timeline" | "ai";
 
 export function VideoEditorPage() {
   const { t } = useI18n();
-  const toast = useToast();
+  const isMobile = useMediaQuery("(max-width: 768px)");
+  const library = useMediaLibrary();
+  const [history, dispatch] = useReducer(timelineReducer, undefined, initialHistory);
+  const [store] = useState(createPlaybackStore);
+  const tracks = history.present;
 
-  const [media, setMedia] = useState<MediaItem[]>([]);
-  const [selectedVideoId, setSelectedVideoId] = useState("");
-  const [videoClips, setVideoClips] = useState<Clip[]>([]);
-  const [audioClips, setAudioClips] = useState<Clip[]>([]);
+  const [projectName, setProjectName] = useState("");
   const [ratio, setRatio] = useState<Ratio>("16:9");
-  const [prompt, setPrompt] = useState("");
-  const [messages, setMessages] = useState<string[]>([]);
+  const [exportSettings, setExportSettings] = useState<ExportSettings>({ resolution: "1080p", fps: 30, quality: "standard" });
+  const [selectedMediaId, setSelectedMediaId] = useState("");
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(40);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<MediaItem | null>(null);
+  const [fileDragOver, setFileDragOver] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTab>("media");
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
-  const audioToTimelineRef = useRef(false);
-  const mediaRef = useRef<MediaItem[]>([]);
+  const audioToTimeline = useRef(false);
+  const dragDepth = useRef(0);
 
-  const videos = media.filter((item) => item.type === "video");
-  const audios = media.filter((item) => item.type === "audio");
-  const selectedVideo = videos.find((item) => item.id === selectedVideoId);
+  const mediaById = useMemo(() => new Map(library.media.map((item) => [item.id, item])), [library.media]);
+  const total = totalDuration(tracks);
+  // Tanlangan fayl bo'lmasa (yoki o'chirilgan bo'lsa), birinchi tayyor video ko'rsatiladi
+  const chosen = mediaById.get(selectedMediaId);
+  const sourceItem = chosen?.status === "ready" ? chosen : library.media.find((item) => item.status === "ready" && item.kind === "video");
+  const selectedClipExists = selectedClipId !== null && findClip(tracks, selectedClipId) !== null;
+  const activeClipId = selectedClipExists ? selectedClipId : null;
 
-  useEffect(() => {
-    mediaRef.current = media;
-  }, [media]);
-
-  // Sahifadan chiqilganda brauzer xotirasidagi fayl havolalarini tozalash
-  useEffect(() => {
-    return () => {
-      mediaRef.current.forEach((item) => URL.revokeObjectURL(item.url));
-    };
+  // ---------- Timeline'ga qo'shish ----------
+  const addToTimeline = useCallback((item: MediaItem, beforeClipId?: string) => {
+    if (item.status !== "ready") return;
+    const clipId = crypto.randomUUID();
+    dispatch({
+      type: "add",
+      track: item.kind,
+      beforeClipId,
+      clip: { id: clipId, mediaId: item.id, inPoint: 0, outPoint: item.duration, volume: 1 },
+    });
+    setSelectedClipId(clipId);
   }, []);
 
-  function openFilePicker() {
-    fileInputRef.current?.click();
+  function onDropMedia(mediaId: string, track: Track, beforeClipId?: string) {
+    const item = mediaById.get(mediaId);
+    if (item && item.kind === track) addToTimeline(item, beforeClipId);
   }
 
-  /** `toTimeline` — tanlangan audio darhol timeline'ning audio yo'lagiga ham qo'yiladi. */
-  function openAudioPicker(toTimeline = false) {
-    audioToTimelineRef.current = toTimeline;
+  // ---------- Fayl tanlash ----------
+  function pickVideo() {
+    videoInputRef.current?.click();
+  }
+  function pickAudio(toTimeline = false) {
+    audioToTimeline.current = toTimeline;
     audioInputRef.current?.click();
   }
 
-  /** `audioOnly` — "Audio qo'shish" tugmasi orqali tanlangan fayllar uchun: faqat audio qabul qilinadi. */
-  function uploadFiles(files: FileList | null, audioOnly = false) {
-    if (!files || files.length === 0) return;
-
-    const all = Array.from(files);
-    const accepted = all.filter((file) => file.type.startsWith("audio/") || (!audioOnly && file.type.startsWith("video/")));
-    const rejectedCount = all.length - accepted.length;
-
-    if (rejectedCount > 0) {
-      toast.show({
-        title: t("media.rejected", { n: rejectedCount }),
-        description: t(audioOnly ? "media.rejectedAudioDesc" : "media.rejectedDesc"),
-        tone: "warning",
-      });
-    }
-    if (accepted.length === 0) return;
-
-    const newItems: MediaItem[] = accepted.map((file) => ({
-      id: crypto.randomUUID(),
-      name: file.name,
-      url: URL.createObjectURL(file),
-      file,
-      type: file.type.startsWith("video/") ? "video" : "audio",
-    }));
-
-    setMedia((old) => [...old, ...newItems]);
-    toast.show({ title: t("media.added", { n: newItems.length }), tone: "success" });
-
-    const firstVideo = newItems.find((item) => item.type === "video");
-    if (firstVideo) setSelectedVideoId((current) => current || firstVideo.id);
-
-    if (audioOnly && audioToTimelineRef.current) {
-      newItems.forEach(addToTimeline);
-    }
-    audioToTimelineRef.current = false;
+  function importFromPicker(files: FileList | null, only: "video" | "audio") {
+    if (!files) return;
+    const toTimeline = only === "audio" && audioToTimeline.current;
+    audioToTimeline.current = false;
+    library.importFiles(files, { only, onReady: toTimeline ? (item) => addToTimeline(item) : undefined });
   }
 
-  function addToTimeline(item: MediaItem) {
-    const clip: Clip = { id: crypto.randomUUID(), mediaId: item.id };
-    if (item.type === "video") setVideoClips((old) => [...old, clip]);
-    else setAudioClips((old) => [...old, clip]);
+  // ---------- Fayl o'chirish ----------
+  function requestRemove(item: MediaItem) {
+    if (item.status === "processing" || item.status === "error") {
+      library.remove(item.id);
+      return;
+    }
+    setPendingRemoval(item);
   }
 
-  function confirmRemoval() {
+  function confirmRemove() {
     const item = pendingRemoval;
-    if (!item) return;
     setPendingRemoval(null);
+    if (!item) return;
+    store.setPlaying(false);
+    dispatch({ type: "removeMedia", mediaId: item.id });
+    library.remove(item.id);
+    if (selectedMediaId === item.id) setSelectedMediaId("");
+  }
 
-    URL.revokeObjectURL(item.url);
-    const remaining = media.filter((m) => m.id !== item.id);
-    setMedia(remaining);
-    if (selectedVideoId === item.id) {
-      setSelectedVideoId(remaining.find((m) => m.type === "video")?.id ?? "");
+  // ---------- Kompyuterdan fayllarni sudrab tashlash ----------
+  const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+
+  function onDragEnter(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    dragDepth.current += 1;
+    setFileDragOver(true);
+  }
+  function onDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setFileDragOver(false);
+  }
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth.current = 0;
+    setFileDragOver(false);
+    library.importFiles(event.dataTransfer.files);
+  }
+
+  // ---------- Klaviatura ----------
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      const typing = target instanceof Element && target.closest("input, textarea, select, [contenteditable='true']");
+      if (typing || document.querySelector("[aria-modal='true']")) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (event.code === "Space" && total > 0) {
+        event.preventDefault();
+        if (!store.isPlaying() && store.getTime() >= total - 0.01) store.setTime(0);
+        store.setPlaying(!store.isPlaying());
+      } else if (mod && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        dispatch({ type: event.shiftKey ? "redo" : "undo" });
+      } else if (mod && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        dispatch({ type: "redo" });
+      } else if ((event.key === "Delete" || event.key === "Backspace") && activeClipId) {
+        event.preventDefault();
+        dispatch({ type: "remove", clipId: activeClipId });
+        setSelectedClipId(null);
+      }
     }
-    setVideoClips((old) => old.filter((clip) => clip.mediaId !== item.id));
-    setAudioClips((old) => old.filter((clip) => clip.mediaId !== item.id));
-  }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeClipId, store, total]);
 
-  function setterFor(track: Track) {
-    return track === "video" ? setVideoClips : setAudioClips;
-  }
+  // Sahifani yopishdan oldin ogohlantirish: ishlar saqlanmaydi
+  useEffect(() => {
+    if (library.media.length === 0) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [library.media.length]);
 
-  function handleMediaDrop(event: DragEvent<HTMLDivElement>, track: Track) {
-    event.preventDefault();
-    const item = media.find((m) => m.id === event.dataTransfer.getData("mediaId"));
-    if (!item || item.type !== track) return;
-    addToTimeline(item);
-  }
+  // Boshqa sahifaga o'tilganda ijroni to'xtatish
+  useEffect(() => () => store.setPlaying(false), [store]);
 
-  function reorderClips(event: DragEvent<HTMLDivElement>, targetId: string, track: Track) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.dataTransfer.getData("clipTrack") !== track) return;
-    const draggedId = event.dataTransfer.getData("clipId");
-    if (!draggedId || draggedId === targetId) return;
+  // ---------- Qismlar ----------
+  const mediaPanel = (
+    <MediaLibrary
+      media={library.media}
+      selectedId={sourceItem?.id ?? ""}
+      onSelect={(item) => setSelectedMediaId(item.id)}
+      onAddToTimeline={(item) => addToTimeline(item)}
+      onRemove={requestRemove}
+      onOpenImport={() => setImportOpen(true)}
+      onPickVideo={pickVideo}
+      onPickAudio={() => pickAudio()}
+    />
+  );
 
-    setterFor(track)((old) => {
-      const from = old.findIndex((c) => c.id === draggedId);
-      const to = old.findIndex((c) => c.id === targetId);
-      if (from < 0 || to < 0) return old;
-      const updated = [...old];
-      const [moved] = updated.splice(from, 1);
-      updated.splice(to, 0, moved);
-      return updated;
-    });
-  }
+  const preview = (
+    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} />
+  );
 
-  function moveClip(clipId: string, track: Track, direction: -1 | 1) {
-    setterFor(track)((old) => {
-      const index = old.findIndex((c) => c.id === clipId);
-      const next = index + direction;
-      if (index < 0 || next < 0 || next >= old.length) return old;
-      const updated = [...old];
-      [updated[index], updated[next]] = [updated[next], updated[index]];
-      return updated;
-    });
-  }
+  const timeline = (
+    <Timeline
+      tracks={tracks}
+      mediaById={mediaById}
+      total={total}
+      store={store}
+      zoom={zoom}
+      onZoom={setZoom}
+      selectedClipId={activeClipId}
+      onSelectClip={setSelectedClipId}
+      dispatch={dispatch}
+      onDropMedia={onDropMedia}
+      onPickAudioToTimeline={() => pickAudio(true)}
+      canUndo={history.past.length > 0}
+      canRedo={history.future.length > 0}
+    />
+  );
 
-  function removeClip(clipId: string, track: Track) {
-    setterFor(track)((old) => old.filter((clip) => clip.id !== clipId));
-  }
+  const inspector = (
+    <ClipInspector tracks={tracks} selectedClipId={activeClipId} mediaById={mediaById} store={store} dispatch={dispatch} onDeselect={() => setSelectedClipId(null)} />
+  );
 
-  function getMediaName(mediaId: string) {
-    return media.find((item) => item.id === mediaId)?.name ?? "—";
-  }
-
-  function sendPrompt() {
-    const text = prompt.trim();
-    if (!text) return;
-    setMessages((old) => [...old, text]);
-    setPrompt("");
-  }
-
-  function renderTrack(track: Track, clips: Clip[]) {
-    return (
-      <div className="ve-track" onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleMediaDrop(event, track)}>
-        <div className={cx("ve-track__label", `ve-track__label--${track}`)}>
-          <Icon name={track === "video" ? "film" : "music"} size={16} />
-          <span>{t(track === "video" ? "timeline.video" : "timeline.audio")}</span>
-        </div>
-        <div className="ve-track__content">
-          {clips.length === 0 ? (
-            <div className="ve-track__empty">
-              <span>{t(track === "video" ? "timeline.dropVideo" : "timeline.dropAudio")}</span>
-              {track === "audio" && (
-                <Button size="sm" icon="music" onClick={() => openAudioPicker(true)}>
-                  {t("media.addAudio")}
-                </Button>
-              )}
-            </div>
-          ) : (
-            clips.map((clip, index) => (
-              <div
-                key={clip.id}
-                className={cx("ve-clip", `ve-clip--${track}`)}
-                draggable
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("clipId", clip.id);
-                  event.dataTransfer.setData("clipTrack", track);
-                }}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => reorderClips(event, clip.id, track)}
-              >
-                <span className="ve-clip__index">{index + 1}</span>
-                <span className="ve-clip__name" title={getMediaName(clip.mediaId)}>
-                  {getMediaName(clip.mediaId)}
-                </span>
-                <span className="ve-clip__controls">
-                  <IconButton icon="chevronLeft" label={t("timeline.moveLeft")} size="sm" disabled={index === 0} onClick={() => moveClip(clip.id, track, -1)} />
-                  <IconButton
-                    icon="chevronRight"
-                    label={t("timeline.moveRight")}
-                    size="sm"
-                    disabled={index === clips.length - 1}
-                    onClick={() => moveClip(clip.id, track, 1)}
-                  />
-                  <IconButton icon="close" label={t("timeline.removeClip")} size="sm" onClick={() => removeClip(clip.id, track)} />
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    );
-  }
+  const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles"; count?: number }> = [
+    { id: "media", label: t("editor.tab.media"), icon: "folder", count: library.media.length },
+    { id: "timeline", label: t("editor.tab.timeline"), icon: "film", count: tracks.video.length + tracks.audio.length },
+    { id: "ai", label: t("editor.tab.ai"), icon: "sparkles" },
+  ];
 
   return (
-    <div className="ve">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="video/*,audio/*"
-        multiple
-        hidden
-        onChange={(event) => {
-          uploadFiles(event.target.files);
-          event.target.value = "";
-        }}
-      />
-      <input
-        ref={audioInputRef}
-        type="file"
-        accept="audio/*"
-        multiple
-        hidden
-        onChange={(event) => {
-          uploadFiles(event.target.files, true);
-          event.target.value = "";
-        }}
-      />
+    <div className="ve" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(event) => hasFiles(event) && event.preventDefault()} onDrop={onDrop}>
+      <input ref={videoInputRef} type="file" accept={VIDEO_ACCEPT} multiple hidden onChange={(event) => {
+        importFromPicker(event.target.files, "video");
+        event.target.value = "";
+      }} />
+      <input ref={audioInputRef} type="file" accept={AUDIO_ACCEPT} multiple hidden onChange={(event) => {
+        importFromPicker(event.target.files, "audio");
+        event.target.value = "";
+      }} />
 
-      {/* Sarlavha paneli */}
       <header className="ve-header">
         <div className="ve-header__titles">
-          <h1 className="ve-header__title">{t("editor.untitled")}</h1>
+          <input
+            className="ve-header__name"
+            value={projectName}
+            placeholder={t("editor.untitled")}
+            onChange={(event) => setProjectName(event.target.value)}
+            aria-label={t("editor.projectName")}
+            maxLength={80}
+          />
           <Badge tone="warning" dot>
             {t("editor.localOnly")}
           </Badge>
@@ -277,205 +251,85 @@ export function VideoEditorPage() {
             options={RATIOS.map((value) => ({ value, label: value }))}
             wrapperClassName="ve-header__ratio"
           />
-          <Button
-            variant="primary"
-            icon="download"
-            onClick={() => toast.show({ title: t("editor.exportTitle"), description: t("editor.exportDesc"), tone: "info" })}
-          >
+          <Button icon="upload" onClick={() => setImportOpen(true)} className="ve-header__import">
+            {t("media.import")}
+          </Button>
+          <Button variant="primary" icon="download" onClick={() => setExportOpen(true)}>
             {t("editor.export")}
           </Button>
         </div>
       </header>
 
-      <div className="ve-workspace">
-        {/* Media kutubxonasi */}
-        <aside className="ve-panel ve-media">
-          <div className="ve-panel__head">
-            <div>
-              <h2 className="ve-panel__title">{t("media.title")}</h2>
-              <p className="ve-panel__sub">{t("media.count", { n: media.length })}</p>
-            </div>
-            <IconButton icon="plus" label={t("media.import")} variant="primary" onClick={openFilePicker} />
+      {isMobile ? (
+        <div className="ve-mobile">
+          <div className="ve-mobile__preview">{preview}</div>
+          <div className="ve-mobile__tabs" role="tablist" aria-label={t("editor.sections")}>
+            {mobileTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`ve-tab-${tab.id}`}
+                aria-selected={mobileTab === tab.id}
+                aria-controls="ve-mobile-panel"
+                className={cx("ve-mobile__tab", mobileTab === tab.id && "is-active")}
+                onClick={() => setMobileTab(tab.id)}
+              >
+                <Icon name={tab.icon} size={18} />
+                <span>{tab.label}</span>
+                {tab.count ? <span className="ve-mobile__count">{tab.count}</span> : null}
+              </button>
+            ))}
           </div>
-
-          <p className="ve-section-label">
-            <span>{t("media.videos")}</span>
-            <span>{videos.length}</span>
-          </p>
-
-          {videos.length === 0 ? (
-            <EmptyState compact icon="film" title={t("media.noVideos")} action={<Button size="sm" icon="upload" onClick={openFilePicker}>{t("media.uploadVideos")}</Button>} />
-          ) : (
-            <div className="ve-media__list">
-              {videos.map((item, index) => (
-                <div
-                  key={item.id}
-                  className={cx("ve-media-item", selectedVideoId === item.id && "is-selected")}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData("mediaId", item.id);
-                    event.dataTransfer.effectAllowed = "copy";
-                  }}
-                >
-                  <button type="button" className="ve-media-item__select" onClick={() => setSelectedVideoId(item.id)} aria-pressed={selectedVideoId === item.id}>
-                    <span className="ve-media-item__thumb">
-                      <video src={item.url} muted preload="metadata" />
-                      <span className="ve-media-item__index">{index + 1}</span>
-                    </span>
-                    <span className="ve-media-item__name" title={item.name}>
-                      {item.name}
-                    </span>
-                  </button>
-                  <span className="ve-media-item__actions">
-                    <IconButton icon="plus" label={t("media.addToTimeline")} size="sm" onClick={() => addToTimeline(item)} />
-                    <IconButton icon="trash" label={t("media.remove")} size="sm" onClick={() => setPendingRemoval(item)} />
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <p className="ve-section-label">
-            <span>{t("media.audio")}</span>
-            <span>{audios.length}</span>
-          </p>
-
-          {audios.length === 0 ? (
-            <EmptyState
-              compact
-              icon="music"
-              title={t("media.noAudio")}
-              description={t("media.addAudioHint")}
-              action={
-                <Button size="sm" icon="music" onClick={() => openAudioPicker()}>
-                  {t("media.addAudio")}
-                </Button>
-              }
-            />
-          ) : (
-            <div className="ve-media__list">
-              {audios.map((item) => (
-                <div key={item.id} className="ve-audio-item">
-                  <Icon name="music" size={18} />
-                  <span className="ve-media-item__name" title={item.name}>
-                    {item.name}
-                  </span>
-                  <IconButton icon="plus" label={t("media.addToTimeline")} size="sm" onClick={() => addToTimeline(item)} />
-                  <IconButton icon="trash" label={t("media.remove")} size="sm" onClick={() => setPendingRemoval(item)} />
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="ve-media__import">
-            <Button icon="upload" fullWidth onClick={openFilePicker}>
-              {t("media.uploadVideos")}
-            </Button>
-            <Button icon="music" fullWidth onClick={() => openAudioPicker()}>
-              {t("media.addAudio")}
-            </Button>
-          </div>
-        </aside>
-
-        {/* Markaz: ko'rish va timeline */}
-        <div className="ve-center">
-          <section className="ve-panel ve-preview">
-            <div className="ve-panel__head">
-              <h2 className="ve-panel__title">{t("preview.title")}</h2>
-              <span className="ve-panel__sub ve-ellipsis">{selectedVideo ? selectedVideo.name : t("preview.none")}</span>
-            </div>
-            <div
-              className={cx(
-                "ve-screen",
-                !selectedVideo && "ve-screen--empty",
-                selectedVideo && ratio === "9:16" && "ve-screen--vertical",
-                selectedVideo && ratio === "1:1" && "ve-screen--square",
-              )}
-            >
-              {selectedVideo ? (
-                <video key={selectedVideo.id} src={selectedVideo.url} controls playsInline />
-              ) : (
-                <EmptyState
-                  compact
-                  icon="play"
-                  title={t("preview.emptyTitle")}
-                  description={t("preview.emptyText")}
-                  action={
-                    <Button size="sm" variant="primary" icon="upload" onClick={openFilePicker}>
-                      {t("media.uploadVideos")}
-                    </Button>
-                  }
-                />
-              )}
-            </div>
-          </section>
-
-          <section className="ve-panel ve-timeline">
-            <div className="ve-panel__head">
-              <div>
-                <h2 className="ve-panel__title">{t("timeline.title")}</h2>
-                <p className="ve-panel__sub">{t("timeline.subtitle")}</p>
-              </div>
-              <Badge>{t("timeline.count", { v: videoClips.length, a: audioClips.length })}</Badge>
-            </div>
-            {renderTrack("video", videoClips)}
-            {renderTrack("audio", audioClips)}
-            <p className="ve-muted ve-timeline__hint">{t("timeline.hint")}</p>
-          </section>
-        </div>
-
-        {/* AI yordamchi */}
-        <aside className="ve-panel ve-ai">
-          <div className="ve-panel__head">
-            <div>
-              <h2 className="ve-panel__title">
-                <Icon name="sparkles" size={18} /> {t("ai.title")}
-              </h2>
-              <p className="ve-panel__sub">{t("ai.subtitle")}</p>
-            </div>
-            <Badge tone="danger">{t("common.notConnected")}</Badge>
-          </div>
-
-          <Notice tone="warning">{t("ai.notConnected")}</Notice>
-
-          <div className="ve-ai__messages">
-            {messages.length === 0 ? (
-              <div className="ve-ai__welcome">
-                <p className="ve-ai__welcome-title">{t("ai.welcomeTitle")}</p>
-                <p className="ve-muted">{t("ai.welcomeText")}</p>
-                {(["ai.suggestion1", "ai.suggestion2"] as const).map((key) => (
-                  <button key={key} type="button" className="ve-ai__suggestion" onClick={() => setPrompt(t(key))}>
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              messages.map((message, index) => (
-                <div className="ve-ai__message" key={index}>
-                  {message}
-                </div>
-              ))
+          <div className="ve-mobile__panel" id="ve-mobile-panel" role="tabpanel" aria-labelledby={`ve-tab-${mobileTab}`}>
+            {mobileTab === "media" && mediaPanel}
+            {mobileTab === "timeline" && (
+              <>
+                {timeline}
+                {inspector}
+              </>
             )}
+            {mobileTab === "ai" && <AiPanel />}
           </div>
+        </div>
+      ) : (
+        <div className="ve-workspace">
+          <div className="ve-col ve-col--left">{mediaPanel}</div>
+          <div className="ve-col ve-col--center">
+            {preview}
+            {timeline}
+          </div>
+          <div className="ve-col ve-col--right">
+            {inspector}
+            <AiPanel />
+          </div>
+        </div>
+      )}
 
-          <div className="ve-ai__composer">
-            <textarea
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              placeholder={t("ai.placeholder")}
-              aria-label={t("ai.placeholder")}
-              rows={2}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  sendPrompt();
-                }
-              }}
-            />
-            <IconButton icon="send" label={t("ai.send")} variant="primary" onClick={sendPrompt} disabled={!prompt.trim()} />
-          </div>
-        </aside>
-      </div>
+      {fileDragOver && (
+        <div className="ve-drop-overlay" aria-hidden="true">
+          <Icon name="upload" size={40} />
+          <p>{t("import.dropOverlay")}</p>
+        </div>
+      )}
+
+      <ImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onFiles={(files) => library.importFiles(files)}
+        onPickVideo={pickVideo}
+        onPickAudio={() => pickAudio()}
+      />
+
+      <ExportDialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        settings={exportSettings}
+        onChange={setExportSettings}
+        ratio={ratio}
+        onRatioChange={setRatio}
+        total={total}
+      />
 
       <Modal
         open={pendingRemoval !== null}
@@ -489,7 +343,7 @@ export function VideoEditorPage() {
             <Button variant="ghost" onClick={() => setPendingRemoval(null)}>
               {t("common.cancel")}
             </Button>
-            <Button variant="danger" icon="trash" onClick={confirmRemoval}>
+            <Button variant="danger" icon="trash" onClick={confirmRemove}>
               {t("common.delete")}
             </Button>
           </>

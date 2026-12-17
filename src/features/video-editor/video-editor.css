@@ -1,16 +1,18 @@
-/* Video Editor ish joyi. Faqat dizayn tokenlaridan foydalanadi. */
+/* Video Editor. Faqat dizayn tokenlaridan foydalanadi. */
 .ve {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
 }
 
+/* ---------- Sarlavha ---------- */
 .ve-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border-1);
   background: var(--bg-1);
 }
@@ -22,11 +24,31 @@
   min-width: 0;
 }
 
-.ve-header__title {
-  overflow: hidden;
+.ve-header__name {
+  width: min(320px, 40vw);
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
   font-size: var(--fs-xl);
-  white-space: nowrap;
+  font-weight: var(--fw-semibold);
   text-overflow: ellipsis;
+}
+
+.ve-header__name::placeholder {
+  color: var(--text-1);
+}
+
+.ve-header__name:hover {
+  border-color: var(--border-2);
+}
+
+.ve-header__name:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-2);
 }
 
 .ve-header__actions {
@@ -36,23 +58,32 @@
 }
 
 .ve-header__ratio {
-  width: 104px;
+  width: 96px;
 }
 
+/* ---------- Kompyuter joylashuvi ---------- */
 .ve-workspace {
   display: grid;
   flex: 1;
-  grid-template-columns: 260px minmax(0, 1fr) 320px;
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
   gap: var(--space-4);
   padding: var(--space-4);
   align-items: start;
 }
 
-.ve-center {
+.ve-col {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+}
+
+.ve-col--left,
+.ve-col--right {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100dvh - var(--space-8));
+  overflow-y: auto;
 }
 
 .ve-panel {
@@ -99,19 +130,20 @@
   text-overflow: ellipsis;
 }
 
+.ve-ellipsis-block {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .ve-muted {
   color: var(--text-3);
   font-size: var(--fs-sm);
 }
 
-.ve-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .ve-section-label {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   margin: var(--space-4) 0 var(--space-2);
   padding-bottom: var(--space-2);
@@ -127,12 +159,15 @@
   margin-top: 0;
 }
 
-/* ---------- Media ---------- */
-.ve-media {
-  position: sticky;
-  top: var(--space-4);
+/* Diapazon (range) slayderi */
+.ve-range {
+  width: 100%;
+  height: 24px;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
+/* ---------- Media kutubxonasi ---------- */
 .ve-media__list {
   display: flex;
   flex-direction: column;
@@ -147,6 +182,9 @@
 }
 
 .ve-media-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: var(--space-2);
   border: 1px solid var(--border-1);
   border-radius: var(--radius-md);
@@ -163,11 +201,20 @@
   background: var(--accent-soft);
 }
 
-.ve-media-item__select {
+.ve-media-item.is-error {
+  border-color: rgb(251 113 150 / 0.35);
+}
+
+.ve-media-item.is-ready {
+  cursor: grab;
+}
+
+.ve-media-item__main {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--space-3);
-  width: 100%;
+  min-width: 0;
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -175,17 +222,29 @@
   text-align: left;
 }
 
+.ve-media-item__main:disabled {
+  cursor: default;
+}
+
 .ve-media-item__thumb {
   position: relative;
-  width: 72px;
-  height: 44px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 40px;
   flex-shrink: 0;
   overflow: hidden;
   border-radius: var(--radius-sm);
   background: var(--bg-0);
+  color: var(--text-3);
 }
 
-.ve-media-item__thumb video {
+.ve-media-item__thumb.is-audio {
+  background: rgb(43 179 154 / 0.14);
+  color: var(--track-audio);
+}
+
+.ve-media-item__thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -193,75 +252,178 @@
 
 .ve-media-item__index {
   position: absolute;
-  left: 4px;
-  bottom: 4px;
-  padding: 0 5px;
+  left: 3px;
+  bottom: 3px;
+  padding: 0 4px;
   border-radius: 4px;
   background: rgb(0 0 0 / 0.7);
-  font-size: 11px;
+  color: #fff;
+  font-size: 10px;
+}
+
+.ve-media-item__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .ve-media-item__name {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   font-size: var(--fs-sm);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.ve-media-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ve-media-item__error {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--danger);
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
 .ve-media-item__actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 2px;
-  margin-top: var(--space-1);
+  flex-shrink: 0;
 }
 
-.ve-audio-item {
+/* ---------- Yuklash oynasi ---------- */
+.ve-dropzone {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 1px solid var(--border-1);
-  border-radius: var(--radius-md);
+  padding: var(--space-8) var(--space-4);
+  border: 2px dashed var(--border-2);
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
+  text-align: center;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
 }
 
-.ve-audio-item > svg {
+.ve-dropzone.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ve-dropzone__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.ve-dropzone__title {
+  color: var(--text-1);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ve-dropzone__hint {
+  font-size: var(--fs-sm);
+}
+
+.ve-dropzone__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.ve-formats {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  font-size: var(--fs-sm);
+}
+
+.ve-formats > div {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.ve-formats dt {
+  width: 72px;
   flex-shrink: 0;
-  color: var(--track-audio);
+  color: var(--text-1);
+  font-weight: var(--fw-medium);
 }
 
-/* ---------- Ko'rish ---------- */
+.ve-formats dd {
+  margin: 0;
+}
+
+.ve-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-nav);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: rgb(7 7 8 / 0.82);
+  color: var(--accent-text);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  pointer-events: none;
+}
+
+/* ---------- Ko'rish oynasi ---------- */
 .ve-screen {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  max-height: 460px;
+  max-height: 52dvh;
   aspect-ratio: 16 / 9;
   margin: 0 auto;
   overflow: hidden;
   border-radius: var(--radius-md);
-  background: var(--bg-0);
+  background: #000;
 }
 
-.ve-screen--vertical {
-  max-width: 260px;
+.ve-screen--9x16 {
+  width: auto;
+  height: 52dvh;
   aspect-ratio: 9 / 16;
 }
 
-.ve-screen--square {
-  max-width: 420px;
+.ve-screen--1x1 {
+  width: auto;
+  height: 52dvh;
   aspect-ratio: 1 / 1;
 }
 
-/* Video yo'q paytida ramka matn va tugmaga moslashadi */
 .ve-screen--empty {
-  max-width: none;
-  max-height: none;
-  aspect-ratio: auto;
+  width: 100%;
+  height: auto;
   min-height: 240px;
+  aspect-ratio: auto;
+  max-height: none;
+  background: var(--bg-0);
 }
 
 .ve-screen video {
@@ -270,113 +432,395 @@
   object-fit: contain;
 }
 
-/* ---------- Timeline ---------- */
-.ve-track {
-  display: flex;
-  align-items: stretch;
-  min-height: 64px;
-  border-top: 1px solid var(--border-1);
+.ve-screen video.is-hidden {
+  visibility: hidden;
 }
 
-.ve-track__label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 92px;
-  flex-shrink: 0;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.ve-track__label--video svg {
-  color: var(--track-video);
-}
-
-.ve-track__label--audio svg {
-  color: var(--track-audio);
-}
-
-.ve-track__content {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2) 0;
-  overflow-x: auto;
-}
-
-.ve-track__empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex: 1;
-  min-width: 200px;
-  padding: var(--space-3);
-  border: 1px dashed var(--border-2);
-  border-radius: var(--radius-md);
+.ve-screen__blank {
+  position: absolute;
   color: var(--text-3);
   font-size: var(--fs-sm);
 }
 
-.ve-clip {
+.ve-screen__audio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--track-audio);
+}
+
+.ve-transport {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 200px;
-  height: 46px;
-  padding: 0 var(--space-1) 0 var(--space-3);
-  border: 1px solid;
-  border-radius: var(--radius-md);
-  cursor: grab;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
-.ve-clip:active {
-  cursor: grabbing;
+.ve-transport .ds-btn--lg {
+  border-radius: 50%;
 }
 
-.ve-clip--video {
-  border-color: rgb(124 92 255 / 0.55);
-  background: linear-gradient(110deg, rgb(124 92 255 / 0.32), rgb(124 92 255 / 0.14));
-}
-
-.ve-clip--audio {
-  border-color: rgb(43 179 154 / 0.5);
-  background: linear-gradient(110deg, rgb(43 179 154 / 0.3), rgb(43 179 154 / 0.12));
-}
-
-.ve-clip__index {
+.ve-transport__time {
+  min-width: 140px;
   color: var(--text-2);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ve-transport__time strong {
+  color: var(--text-1);
   font-weight: var(--fw-semibold);
 }
 
-.ve-clip__name {
+/* ---------- Timeline ---------- */
+.ve-timeline__head {
+  flex-wrap: wrap;
+}
+
+.ve-timeline__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ve-timeline__divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-1);
+  background: var(--border-2);
+}
+
+.ve-timeline__zoom {
+  width: 96px;
+}
+
+.ve-tl-scroll {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+  overscroll-behavior-x: contain;
+}
+
+.ve-tl-inner {
+  position: relative;
+  min-width: 100%;
+}
+
+.ve-tl-ruler {
+  display: flex;
+  height: 28px;
+  border-bottom: 1px solid var(--border-1);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.ve-tl-ruler__corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: 84px;
+  flex-shrink: 0;
+  background: var(--bg-1);
+  border-right: 1px solid var(--border-1);
+}
+
+.ve-tl-ruler__ticks {
+  position: relative;
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
+}
+
+.ve-tl-ruler__tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 6px 0 0 4px;
+  border-left: 1px solid var(--border-2);
+  color: var(--text-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ve-tl-track {
+  display: flex;
+  height: 64px;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.ve-tl-track:last-of-type {
+  border-bottom: none;
+}
+
+.ve-tl-track__label {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 84px;
+  flex-shrink: 0;
+  padding-left: var(--space-3);
+  border-right: 1px solid var(--border-1);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ve-tl-track--video .ve-tl-track__label svg {
+  color: var(--track-video);
+}
+
+.ve-tl-track--audio .ve-tl-track__label svg {
+  color: var(--track-audio);
+}
+
+.ve-tl-track__lane {
+  position: relative;
+  flex: 1;
+}
+
+.ve-tl-track__empty {
+  position: sticky;
+  left: 92px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 46px;
+  margin-top: 9px;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--border-2);
+  border-radius: var(--radius-md);
+  color: var(--text-3);
   font-size: var(--fs-sm);
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-.ve-clip__controls {
+.ve-tl-clip {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
   display: flex;
-  flex-shrink: 0;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid;
+  border-radius: var(--radius-sm);
+  background-size: auto 100%;
+  background-repeat: repeat-x;
+  cursor: grab;
+  user-select: none;
 }
 
-.ve-clip__controls .ds-btn--icon {
-  width: 28px;
-  height: 28px;
+.ve-tl-clip:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ve-tl-clip--video {
+  border-color: rgb(216 48 61 / 0.6);
+  background-color: rgb(216 48 61 / 0.32);
+}
+
+.ve-tl-clip--audio {
+  border-color: rgb(43 179 154 / 0.55);
+  background-color: rgb(43 179 154 / 0.28);
+  background-image: repeating-linear-gradient(90deg, rgb(43 179 154 / 0.5) 0 2px, transparent 2px 5px);
+  background-size: 100% 40%;
+  background-position: 0 50%;
+}
+
+.ve-tl-clip.is-selected {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #fff;
+}
+
+.ve-tl-clip.is-trimming {
+  opacity: 0.85;
+}
+
+.ve-tl-clip__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.15));
+  pointer-events: none;
+}
+
+.ve-tl-clip__name,
+.ve-tl-clip__dur {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+
+.ve-tl-clip__name {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+.ve-tl-clip__dur {
+  color: rgb(255 255 255 / 0.75);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ve-tl-clip__handle {
+  width: 10px;
+  flex-shrink: 0;
+  background: rgb(255 255 255 / 0.08);
+  cursor: ew-resize;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.ve-tl-clip:hover .ve-tl-clip__handle,
+.ve-tl-clip.is-selected .ve-tl-clip__handle {
+  opacity: 1;
+}
+
+.ve-tl-clip.is-selected .ve-tl-clip__handle {
+  background: #fff;
+}
+
+.ve-tl-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgb(255 107 118 / 0.6);
+  pointer-events: none;
+}
+
+.ve-tl-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 12px;
+  height: 10px;
+  border-radius: 2px 2px 6px 6px;
+  background: var(--cyan);
 }
 
 .ve-timeline__hint {
   margin-top: var(--space-3);
+}
+
+/* ---------- Klip sozlamalari ---------- */
+.ve-inspector__facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+
+.ve-inspector__facts dt {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.ve-inspector__facts dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ve-inspector__trim {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.ve-timefield {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ve-timefield__label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-timefield__row {
+  display: flex;
+  gap: 4px;
+}
+
+.ve-timefield__input {
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ve-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--space-4) 0;
+}
+
+.ve-inspector__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* ---------- Eksport ---------- */
+.ve-export {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.ve-export__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.ve-export__summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+
+.ve-export__summary dt {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.ve-export__summary dd {
+  margin: 2px 0 0;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- AI yordamchi ---------- */
@@ -394,7 +838,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  min-height: 140px;
+  min-height: 120px;
 }
 
 .ve-ai__welcome {
@@ -435,6 +879,25 @@
   white-space: pre-wrap;
 }
 
+.ve-ai__system {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 92%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 4px;
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-ai__system svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--warning);
+}
+
 .ve-ai__composer {
   display: flex;
   align-items: flex-end;
@@ -461,15 +924,132 @@
   resize: vertical;
 }
 
-/* ---------- Moslashuv ---------- */
+/* ---------- O'rta o'lchamdagi ekranlar ---------- */
 @media (max-width: 1400px) {
   .ve-workspace {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 260px minmax(0, 1fr);
   }
 
-  .ve-ai {
-    grid-column: 1 / -1;
+  /* O'ng ustun markaziy ustun ostiga tushadi — chap panel bilan ustma-ust chiqmasligi uchun */
+  .ve-col--right {
+    position: static;
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-height: none;
+    align-items: start;
   }
+}
+
+@media (max-width: 1100px) {
+  .ve-header__import .ds-btn__label {
+    display: none;
+  }
+
+  .ve-col--right {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Telefon: alohida joylashuv ---------- */
+.ve-mobile {
+  display: flex;
+  flex-direction: column;
+}
+
+.ve-mobile__preview {
+  position: sticky;
+  top: calc(var(--topbar-height) + env(safe-area-inset-top));
+  z-index: 5;
+  padding: var(--space-2) var(--space-3) 0;
+  background: var(--bg-0);
+}
+
+/* Bo'sh holatda ko'rish oynasi yopishib turmaydi — joyni egallamasligi uchun */
+.ve-mobile__preview:has(.ve-screen--empty) {
+  position: static;
+}
+
+.ve-mobile__preview .ve-panel {
+  padding: var(--space-2);
+  border: none;
+  background: transparent;
+}
+
+.ve-mobile__preview .ve-panel__head {
+  display: none;
+}
+
+.ve-mobile__preview .ve-screen {
+  max-height: 34dvh;
+}
+
+.ve-mobile__preview .ve-screen--9x16,
+.ve-mobile__preview .ve-screen--1x1 {
+  height: 34dvh;
+}
+
+.ve-mobile__preview .ve-screen--empty {
+  min-height: 0;
+  height: auto;
+}
+
+.ve-mobile__preview .ve-transport {
+  margin-top: var(--space-2);
+}
+
+.ve-mobile__tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-1);
+  margin: var(--space-2) var(--space-3) 0;
+  padding: 4px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+}
+
+.ve-mobile__tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.ve-mobile__tab span:not(.ve-mobile__count) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ve-mobile__tab.is-active {
+  background: var(--bg-4);
+  color: var(--text-1);
+}
+
+.ve-mobile__count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft-2);
+  color: var(--accent-text);
+  font-size: 11px;
+}
+
+.ve-mobile__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
 }
 
 @media (max-width: 768px) {
@@ -479,17 +1059,25 @@
 
   .ve-header {
     flex-wrap: wrap;
-    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
   }
 
   .ve-header__titles {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
+    flex: 1 1 100%;
+    justify-content: space-between;
   }
 
-  .ve-header__title {
+  .ve-header__name {
+    width: auto;
+    flex: 1;
     font-size: var(--fs-lg);
+  }
+
+  .ve-header__titles .ds-badge {
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .ve-header__actions {
@@ -500,59 +1088,44 @@
     flex: 1;
   }
 
-  .ve-workspace {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-3);
-    padding: var(--space-3);
+  .ve-header__ratio {
+    flex: 0 0 92px;
   }
 
-  /* Telefonda tartib: ko'rish → media → timeline → AI */
-  .ve-center {
-    display: contents;
-  }
-
-  .ve-preview {
-    order: 1;
-  }
-
-  .ve-media {
-    position: static;
-    order: 2;
-  }
-
-  .ve-timeline {
-    order: 3;
-  }
-
-  .ve-ai {
-    order: 4;
+  .ve-header__import .ds-btn__label {
+    display: inline;
   }
 
   .ve-panel {
     padding: var(--space-3);
   }
 
-  .ve-screen {
-    max-height: 56dvh;
+  .ve-timeline__tools {
+    width: 100%;
+    justify-content: space-between;
   }
 
-  .ve-track {
-    flex-direction: column;
-    padding: var(--space-2) 0;
-  }
-
-  .ve-track__label {
+  .ve-timeline__zoom {
+    flex: 1;
     width: auto;
   }
 
-  .ve-clip {
-    flex-basis: 220px;
+  .ve-tl-track {
+    height: 72px;
   }
 
-  .ve-clip__controls .ds-btn--icon {
-    width: 36px;
-    height: 36px;
+  .ve-tl-clip__handle {
+    width: 16px;
+    opacity: 1;
+  }
+
+  .ve-export__grid,
+  .ve-export__summary {
+    grid-template-columns: 1fr;
+  }
+
+  .ve-formats > div {
+    flex-direction: column;
+    gap: 2px;
   }
 }

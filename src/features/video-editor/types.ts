@@ -1,0 +1,61 @@
+import type { TranslationKey } from "../../i18n/uz";
+
+/* Video Editor'ning asosiy ma'lumot turlari. */
+
+export type MediaKind = "video" | "audio";
+
+/** processing — fayl tekshirilmoqda; ready — ishlatish mumkin; error — ochib bo'lmadi. */
+export type MediaStatus = "processing" | "ready" | "error";
+
+export type MediaItem = {
+  id: string;
+  name: string;
+  kind: MediaKind;
+  file: File;
+  /** Brauzer xotirasidagi vaqtinchalik havola (blob:). Fayl serverga yuborilmaydi. */
+  url: string;
+  size: number;
+  status: MediaStatus;
+  errorKey?: TranslationKey;
+  /** Soniyada. Tekshiruv tugamaguncha 0. */
+  duration: number;
+  width?: number;
+  height?: number;
+  /** Kichik rasm (JPEG data URL). */
+  thumbnail?: string;
+};
+
+export type Track = "video" | "audio";
+
+/**
+ * Timeline'dagi klip. Kliplar har bir yo'lakda ketma-ket, bo'shliqsiz joylashadi.
+ * inPoint/outPoint — manba fayldan qaysi qism olinishi (soniyada).
+ */
+export type Clip = {
+  id: string;
+  mediaId: string;
+  inPoint: number;
+  outPoint: number;
+  /** 0 dan 1 gacha. */
+  volume: number;
+};
+
+export type TimelineTracks = Record<Track, Clip[]>;
+
+export const RATIOS = ["16:9", "9:16", "1:1"] as const;
+export type Ratio = (typeof RATIOS)[number];
+
+export const RESOLUTIONS = ["720p", "1080p", "2160p"] as const;
+export type Resolution = (typeof RESOLUTIONS)[number];
+
+export const FPS_OPTIONS = [24, 30, 60] as const;
+export type Fps = (typeof FPS_OPTIONS)[number];
+
+export type ExportSettings = {
+  resolution: Resolution;
+  fps: Fps;
+  quality: "standard" | "high";
+};
+
+/** Klipning eng qisqa uzunligi (soniya). */
+export const MIN_CLIP_DURATION = 0.2;

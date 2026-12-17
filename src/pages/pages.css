@@ -78,12 +78,12 @@
   height: 120%;
   z-index: -1;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(139 92 246 / 0.22), transparent);
+  background: radial-gradient(closest-side, rgb(193 18 31 / 0.22), transparent);
   pointer-events: none;
 }
 
 .home-product--motion::after {
-  background: radial-gradient(closest-side, rgb(34 211 238 / 0.16), transparent);
+  background: radial-gradient(closest-side, rgb(255 107 118 / 0.16), transparent);
 }
 
 .home-product:hover {

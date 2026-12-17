@@ -9,7 +9,7 @@ type Status = "available" | "partial" | "planned";
 /* Haqiqiy holat. Yangi imkoniyat ishga tushganda shu ro'yxat yangilanadi. */
 const STATUS: Array<{ key: TranslationKey; status: Status; stage?: number; localOnly?: boolean }> = [
   { key: "home.status.upload", status: "available", localOnly: true },
-  { key: "home.status.timeline", status: "partial", stage: 3, localOnly: true },
+  { key: "home.status.timeline", status: "available", localOnly: true },
   { key: "home.status.ai", status: "planned", stage: 8 },
   { key: "home.status.export", status: "planned", stage: 6 },
   { key: "home.status.motion", status: "planned", stage: 4 },

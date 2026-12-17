@@ -303,7 +303,7 @@
     height: calc(var(--topbar-height) + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) var(--space-3) 0 var(--space-4);
     border-bottom: 1px solid var(--border-1);
-    background: rgb(17 19 24 / 0.88);
+    background: rgb(0 0 0 / 0.9);
     backdrop-filter: blur(14px);
   }
 
@@ -331,7 +331,7 @@
     height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--border-1);
-    background: rgb(17 19 24 / 0.94);
+    background: rgb(0 0 0 / 0.95);
     backdrop-filter: blur(14px);
   }
 

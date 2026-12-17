@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { EmptyState, Icon, IconButton, cx } from "../../../design-system";
+import { useI18n } from "../../../i18n/i18n-context";
+import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
+import { findAt, formatTime, layoutTrack, type PlacedClip } from "../timeline/timelineMath";
+import type { MediaItem, Ratio, TimelineTracks } from "../types";
+
+type PreviewPlayerProps = {
+  tracks: TimelineTracks;
+  mediaById: Map<string, MediaItem>;
+  total: number;
+  store: PlaybackStore;
+  ratio: Ratio;
+  /** Timeline bo'sh bo'lsa, kutubxonada tanlangan fayl ko'rsatiladi. */
+  sourceItem?: MediaItem;
+  onOpenImport: () => void;
+};
+
+/**
+ * Timeline'ni haqiqiy ijro etadi: kliplar ketma-ket, kesilgan joylari bilan, ovoz balandligi bilan.
+ * Bitta "soat" (vaqt) bor, video va audio elementlari unga moslashtiriladi.
+ * Video hali yuklanmagan bo'lsa, soat kutib turadi — sakrab ketmaydi.
+ */
+export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport }: PreviewPlayerProps) {
+  const { t } = useI18n();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const playing = usePlaying(store);
+  const time = usePlaybackTime(store);
+
+  const videoLayout = useMemo(() => layoutTrack(tracks.video), [tracks.video]);
+  const audioLayout = useMemo(() => layoutTrack(tracks.audio), [tracks.audio]);
+  const hasTimeline = total > 0;
+  const activeVideo = hasTimeline ? findAt(videoLayout, Math.min(time, total - 0.001)) : null;
+
+  /** Bitta media elementni berilgan vaqtga moslaydi. Qaysi klip o'ynayotganini qaytaradi. */
+  const syncElement = useCallback(
+    (el: HTMLMediaElement | null, layout: PlacedClip[], at: number, isPlaying: boolean) => {
+      if (!el) return null;
+      const hit = findAt(layout, at);
+      if (!hit) {
+        if (!el.paused) el.pause();
+        return null;
+      }
+      const media = mediaById.get(hit.clip.mediaId);
+      if (!media) return null;
+      if (el.dataset.mediaId !== media.id) {
+        el.dataset.mediaId = media.id;
+        el.src = media.url;
+      }
+      const local = hit.clip.inPoint + (at - hit.start);
+      if (el.readyState >= 1 && Math.abs(el.currentTime - local) > (isPlaying ? 0.3 : 0.03)) {
+        el.currentTime = local;
+      }
+      el.volume = hit.clip.volume;
+      if (isPlaying && el.paused && el.readyState >= 2) el.play().catch(() => undefined);
+      if (!isPlaying && !el.paused) el.pause();
+      return hit;
+    },
+    [mediaById],
+  );
+
+  const syncAll = useCallback(
+    (at: number, isPlaying: boolean) => {
+      syncElement(videoRef.current, videoLayout, at, isPlaying);
+      syncElement(audioRef.current, audioLayout, at, isPlaying);
+    },
+    [audioLayout, syncElement, videoLayout],
+  );
+
+  // Ijro sikli: soat oldinga yuradi, elementlar moslanadi
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const delta = (now - last) / 1000;
+      last = now;
+      const current = store.getTime();
+      const videoHit = findAt(videoLayout, current);
+      const el = videoRef.current;
+      const waiting = videoHit !== null && el !== null && (el.readyState < 2 || el.seeking);
+      const next = waiting ? current : current + delta;
+      if (next >= total) {
+        store.setTime(total);
+        store.setPlaying(false);
+        return;
+      }
+      store.setTime(next);
+      syncAll(next, true);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, store, syncAll, total, videoLayout]);
+
+  // To'xtab turganda: vaqt o'zgarsa (playhead suriladi), kadrni ko'rsatish
+  useEffect(() => {
+    if (!playing) syncAll(Math.min(time, Math.max(0, total - 0.001)), false);
+  }, [playing, syncAll, time, total]);
+
+  // Yangi fayl yuklanganda kadrni qayta moslash
+  useEffect(() => {
+    const els = [videoRef.current, audioRef.current].filter(Boolean) as HTMLMediaElement[];
+    const resync = () => syncAll(store.getTime(), store.isPlaying());
+    els.forEach((el) => el.addEventListener("loadeddata", resync));
+    return () => els.forEach((el) => el.removeEventListener("loadeddata", resync));
+  }, [store, syncAll]);
+
+  // Timeline o'zgarib qisqarsa, vaqt chegaradan chiqmasin
+  useEffect(() => {
+    if (store.getTime() > total) store.setTime(total);
+  }, [store, total]);
+
+  function togglePlay() {
+    if (!hasTimeline) return;
+    if (!playing && store.getTime() >= total - 0.01) store.setTime(0);
+    store.setPlaying(!playing);
+  }
+
+  const screenClass = cx("ve-screen", `ve-screen--${ratio.replace(":", "x")}`);
+
+  if (!hasTimeline) {
+    return (
+      <section className="ve-panel ve-preview">
+        <div className="ve-panel__head">
+          <h2 className="ve-panel__title">{t("preview.title")}</h2>
+          <span className="ve-panel__sub ve-ellipsis">{sourceItem ? t("preview.source", { name: sourceItem.name }) : t("preview.none")}</span>
+        </div>
+        {sourceItem ? (
+          <div className={screenClass}>
+            {sourceItem.kind === "video" ? (
+              <video key={sourceItem.id} src={sourceItem.url} controls playsInline />
+            ) : (
+              <div className="ve-screen__audio">
+                <Icon name="music" size={36} />
+                <audio key={sourceItem.id} src={sourceItem.url} controls />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="ve-screen ve-screen--empty">
+            <EmptyState compact icon="play" title={t("preview.emptyTitle")} description={t("preview.emptyText")} action={
+              <button type="button" className="ds-btn ds-btn--primary ds-btn--sm" onClick={onOpenImport}>
+                <Icon name="upload" size={16} />
+                {t("media.import")}
+              </button>
+            } />
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="ve-panel ve-preview">
+      <div className="ve-panel__head">
+        <h2 className="ve-panel__title">{t("preview.title")}</h2>
+        <span className="ve-panel__sub ve-ellipsis">{t("preview.timeline")}</span>
+      </div>
+      <div className={screenClass} onClick={togglePlay}>
+        <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden")} />
+        {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
+      </div>
+      <audio ref={audioRef} preload="auto" />
+      <div className="ve-transport">
+        <IconButton
+          icon="chevronLeft"
+          label={t("preview.toStart")}
+          onClick={() => {
+            store.setPlaying(false);
+            store.setTime(0);
+          }}
+        />
+        <IconButton icon={playing ? "pause" : "play"} label={playing ? t("preview.pause") : t("preview.play")} variant="primary" size="lg" onClick={togglePlay} />
+        <span className="ve-transport__time" aria-live="off">
+          <strong>{formatTime(time)}</strong> / {formatTime(total)}
+        </span>
+      </div>
+    </section>
+  );
+}

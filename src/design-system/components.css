@@ -84,12 +84,12 @@
 
 .ds-btn--danger {
   background: var(--danger-soft);
-  border-color: rgb(248 113 113 / 0.3);
+  border-color: rgb(251 113 150 / 0.3);
   color: var(--danger);
 }
 
 .ds-btn--danger:hover:not(:disabled) {
-  background: rgb(248 113 113 / 0.2);
+  background: rgb(251 113 150 / 0.2);
   color: var(--danger-hover);
 }
 
@@ -505,7 +505,7 @@
 }
 
 .ds-notice--danger {
-  border-color: rgb(248 113 113 / 0.3);
+  border-color: rgb(251 113 150 / 0.3);
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -737,7 +737,7 @@
 }
 
 .ds-toast--danger {
-  border-color: rgb(248 113 113 / 0.35);
+  border-color: rgb(251 113 150 / 0.35);
 }
 
 .ds-toast--danger .ds-toast__icon {
@@ -788,7 +788,7 @@
 }
 
 .ds-logo__ai {
-  background: linear-gradient(90deg, #a78bfa, #22d3ee);
+  background: linear-gradient(90deg, #ff6b76, #ffb3b8);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
