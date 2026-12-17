@@ -1,0 +1,10 @@
+{
+  "headline": "EDITORA",
+  "subtitle": "AI video studiyasi",
+  "colors": { "background": "#0a0a0b", "primary": "#c1121f", "accent": "#ff6b76", "text": "#ffffff" },
+  "material": "glossy",
+  "duration": 3,
+  "ratio": "16:9",
+  "resolution": "360p",
+  "fps": 24
+}

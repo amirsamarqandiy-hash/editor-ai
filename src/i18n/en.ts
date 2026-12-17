@@ -321,7 +321,7 @@ export const en: Record<TranslationKey, string> = {
   "motion.render.framesValue": "{n} frames ({s} s)",
   "motion.render.start": "Start render",
   "motion.render.notReadyTitle": "Blender rendering isn't connected yet",
-  "motion.render.notReady": "The first real Blender render test is in stage 5, full connection to the app in stage 9. You can choose settings now.",
+  "motion.render.notReady": "Blender rendering passed a separate test on this computer (stage 5) but isn't connected to this button yet; that happens in stage 9. You can choose settings now.",
   "motion.ai.subtitle": "Describe your ad idea",
   "motion.ai.notConnected": "AI isn't connected yet. Creating animations from a request is tested in stage 10. For now, set up the template by hand.",
   "motion.ai.reply": "Request received but not carried out: AI isn't connected yet (stage 10). For now, pick the template and settings by hand.",

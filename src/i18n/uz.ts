@@ -319,7 +319,7 @@ export const uz = {
   "motion.render.framesValue": "{n} kadr ({s} s)",
   "motion.render.start": "Renderni boshlash",
   "motion.render.notReadyTitle": "Blender render hali ulanmagan",
-  "motion.render.notReady": "Blender bilan birinchi haqiqiy render sinovi 5-bosqichda, ilovaga to'liq ulash 9-bosqichda. Hozir sozlamalarni tanlab qo'yishingiz mumkin.",
+  "motion.render.notReady": "Blender render kompyuterda alohida sinovdan o'tdi (5-bosqich), lekin bu tugmaga hali ulanmagan — 9-bosqichda ulanadi. Hozir sozlamalarni tanlab qo'yishingiz mumkin.",
   "motion.ai.subtitle": "Reklama g'oyasini yozing",
   "motion.ai.notConnected": "AI hali ulanmagan. Topshiriq bo'yicha animatsiya yaratish 10-bosqichda sinaladi. Hozir shablonni qo'lda sozlashingiz mumkin.",
   "motion.ai.reply": "Topshiriq qabul qilindi, lekin bajarilmadi: AI hali ulanmagan (10-bosqich). Hozircha shablon va sozlamalarni qo'lda tanlang.",

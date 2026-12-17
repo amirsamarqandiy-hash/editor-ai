@@ -13,7 +13,7 @@ const STATUS: Array<{ key: TranslationKey; status: Status; stage?: number; local
   { key: "home.status.ai", status: "planned", stage: 8 },
   { key: "home.status.export", status: "planned", stage: 6 },
   { key: "home.status.motionUi", status: "partial", localOnly: true },
-  { key: "home.status.motion", status: "planned", stage: 5 },
+  { key: "home.status.motion", status: "planned", stage: 9 },
   { key: "home.status.account", status: "planned", stage: 11 },
 ];
 
