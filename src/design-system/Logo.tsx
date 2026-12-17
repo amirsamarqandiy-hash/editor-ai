@@ -1,0 +1,26 @@
+import { useId } from "react";
+
+/** EDITORA AI belgisi va nomi. `compact` bo'lsa, faqat belgi. */
+export function Logo({ compact = false, size = 34 }: { compact?: boolean; size?: number }) {
+  const gradientId = useId();
+  return (
+    <span className="ds-logo">
+      <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#8b5cf6" />
+            <stop offset="0.6" stopColor="#6366f1" />
+            <stop offset="1" stopColor="#22d3ee" />
+          </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="11" fill={`url(#${gradientId})`} />
+        <path d="M13 11h14M13 20h10M13 29h14M13 11v18" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" />
+      </svg>
+      {!compact && (
+        <span className="ds-logo__text">
+          EDITORA<span className="ds-logo__ai"> AI</span>
+        </span>
+      )}
+    </span>
+  );
+}

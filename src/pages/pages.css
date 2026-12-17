@@ -1,0 +1,384 @@
+/* Umumiy sahifa joylashuvi */
+.page {
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-8) var(--space-12);
+}
+
+.page--md {
+  max-width: 760px;
+}
+
+.page--lg {
+  max-width: 1180px;
+}
+
+.page__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+}
+
+.page__title {
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-bold);
+}
+
+.page__subtitle {
+  margin-top: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-lg);
+}
+
+.page__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.page-section + .page-section {
+  margin-top: var(--space-10);
+}
+
+.page-section__title {
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-xl);
+}
+
+/* ---------- Bosh sahifa ---------- */
+.home-products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.home-product {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 220px;
+  padding: var(--space-6);
+  overflow: hidden;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-xl);
+  background: var(--bg-2);
+  color: inherit;
+  text-decoration: none;
+  isolation: isolate;
+  transition:
+    border-color var(--dur-normal) var(--ease),
+    transform var(--dur-normal) var(--ease);
+}
+
+.home-product::after {
+  content: "";
+  position: absolute;
+  inset: auto -20% -60% 30%;
+  height: 120%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(139 92 246 / 0.22), transparent);
+  pointer-events: none;
+}
+
+.home-product--motion::after {
+  background: radial-gradient(closest-side, rgb(34 211 238 / 0.16), transparent);
+}
+
+.home-product:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.home-product__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.home-product--motion .home-product__icon {
+  background: var(--cyan-soft);
+  color: var(--cyan);
+}
+
+.home-product__title {
+  font-size: var(--fs-2xl);
+}
+
+.home-product__desc {
+  max-width: 420px;
+  color: var(--text-2);
+}
+
+.home-product__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: auto;
+  color: var(--text-1);
+  font-weight: var(--fw-medium);
+}
+
+.home-product__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.status-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.status-row:last-child {
+  border-bottom: none;
+}
+
+.status-row__label {
+  min-width: 0;
+}
+
+.status-row__note {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.status-row__badges {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
+/* ---------- Tayyorlanayotgan bo'lim ---------- */
+.coming-soon {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---------- Sozlamalar ---------- */
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.settings-row:last-child {
+  border-bottom: none;
+}
+
+.settings-row__label {
+  color: var(--text-2);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+
+.segmented button {
+  min-width: 112px;
+  height: calc(var(--control-md) - 8px);
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--bg-4);
+  color: var(--text-1);
+  box-shadow: var(--shadow-sm);
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.link-row > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-row small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Dizayn tizimi sahifasi ---------- */
+.ds-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+
+.ds-swatch {
+  overflow: hidden;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+}
+
+.ds-swatch__color {
+  height: 64px;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.ds-swatch__meta {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-xs);
+}
+
+.ds-swatch__meta code {
+  display: block;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}
+
+.ds-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ds-row + .ds-row {
+  margin-top: var(--space-4);
+}
+
+.ds-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.ds-type-scale {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ds-type-scale__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-5);
+}
+
+.ds-type-scale__item code {
+  width: 130px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.ds-states-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+/* ---------- Telefon va planshet ---------- */
+@media (max-width: 1100px) {
+  .page {
+    padding: var(--space-6) var(--space-6) var(--space-10);
+  }
+
+  .ds-states-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .page {
+    padding: var(--space-5) var(--space-4) var(--space-8);
+  }
+
+  .page__header {
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: var(--space-6);
+  }
+
+  .page__title {
+    font-size: var(--fs-2xl);
+  }
+
+  .page__subtitle {
+    font-size: var(--fs-md);
+  }
+
+  .page-section + .page-section {
+    margin-top: var(--space-8);
+  }
+
+  .home-products,
+  .ds-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-product {
+    min-height: 0;
+    padding: var(--space-5);
+  }
+
+  .home-product__title {
+    font-size: var(--fs-xl);
+  }
+
+  .status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .segmented {
+    display: flex;
+  }
+
+  .segmented button {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ds-type-scale__item {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}
