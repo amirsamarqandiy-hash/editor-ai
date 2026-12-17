@@ -3,15 +3,24 @@ import { Badge, Icon, IconButton, Notice } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import type { TranslationKey } from "../../../i18n/uz";
 
+import "../video-editor.css";
+
 type Message = { id: string; role: "user" | "system"; text: string };
 
 const SUGGESTIONS: TranslationKey[] = ["ai.suggestion.music", "ai.suggestion.ad", "ai.suggestion.cinematic"];
 
+type Props = {
+  suggestions?: TranslationKey[];
+  subtitleKey?: TranslationKey;
+  noticeKey?: TranslationKey;
+  replyKey?: TranslationKey;
+};
+
 /**
- * AI yordamchi paneli. AI hali ulanmagan — buni ochiq aytadi va topshiriqni bajarilgandek ko'rsatmaydi.
- * Topshiriqlar saqlanadi; 8-bosqichda AI Director ularni montaj rejasiga aylantiradi.
+ * AI yordamchi paneli (Video Editor va Motion Studio uchun umumiy).
+ * AI hali ulanmagan — buni ochiq aytadi va topshiriqni bajarilgandek ko'rsatmaydi.
  */
-export function AiPanel() {
+export function AiPanel({ suggestions = SUGGESTIONS, subtitleKey = "ai.subtitle", noticeKey = "ai.notConnected", replyKey = "ai.notConnectedReply" }: Props) {
   const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -22,7 +31,7 @@ export function AiPanel() {
     setMessages((old) => [
       ...old,
       { id: crypto.randomUUID(), role: "user", text },
-      { id: crypto.randomUUID(), role: "system", text: t("ai.notConnectedReply") },
+      { id: crypto.randomUUID(), role: "system", text: t(replyKey) },
     ]);
     setPrompt("");
   }
@@ -34,19 +43,19 @@ export function AiPanel() {
           <h2 className="ve-panel__title">
             <Icon name="sparkles" size={18} /> {t("ai.title")}
           </h2>
-          <p className="ve-panel__sub">{t("ai.subtitle")}</p>
+          <p className="ve-panel__sub">{t(subtitleKey)}</p>
         </div>
         <Badge tone="danger">{t("common.notConnected")}</Badge>
       </div>
 
-      <Notice tone="warning">{t("ai.notConnected")}</Notice>
+      <Notice tone="warning">{t(noticeKey)}</Notice>
 
       <div className="ve-ai__messages" aria-live="polite">
         {messages.length === 0 ? (
           <div className="ve-ai__welcome">
             <p className="ve-ai__welcome-title">{t("ai.welcomeTitle")}</p>
             <p className="ve-muted">{t("ai.welcomeText")}</p>
-            {SUGGESTIONS.map((key) => (
+            {suggestions.map((key) => (
               <button key={key} type="button" className="ve-ai__suggestion" onClick={() => setPrompt(t(key))}>
                 {t(key)}
               </button>

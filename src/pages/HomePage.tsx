@@ -12,7 +12,8 @@ const STATUS: Array<{ key: TranslationKey; status: Status; stage?: number; local
   { key: "home.status.timeline", status: "available", localOnly: true },
   { key: "home.status.ai", status: "planned", stage: 8 },
   { key: "home.status.export", status: "planned", stage: 6 },
-  { key: "home.status.motion", status: "planned", stage: 4 },
+  { key: "home.status.motionUi", status: "partial", localOnly: true },
+  { key: "home.status.motion", status: "planned", stage: 5 },
   { key: "home.status.account", status: "planned", stage: 11 },
 ];
 
@@ -48,7 +49,9 @@ export function HomePage() {
           <h2 className="home-product__title">{t("nav.motion")}</h2>
           <p className="home-product__desc">{t("home.motionDesc")}</p>
           <span className="home-product__footer">
-            <Badge tone="neutral">{t("common.stage", { n: 4 })}</Badge>
+            <Badge tone="warning" dot>
+              {t("common.partial")}
+            </Badge>
             <span className="home-product__cta">
               {t("common.open")} <Icon name="chevronRight" size={16} />
             </span>

@@ -9,6 +9,7 @@ import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { DesignSystemPage } from "./pages/DesignSystemPage";
 import { VideoEditorPage } from "./features/video-editor/VideoEditorPage";
+import { MotionStudioPage } from "./features/motion-studio/MotionStudioPage";
 import "./pages/pages.css";
 
 function CurrentPage({ route }: { route: RouteId }) {
@@ -18,7 +19,7 @@ function CurrentPage({ route }: { route: RouteId }) {
     case "editor":
       return <VideoEditorPage />;
     case "motion":
-      return <ComingSoonPage titleKey="nav.motion" descriptionKey="motion.desc" icon="cube" stage={4} />;
+      return <MotionStudioPage />;
     case "projects":
       return <ComingSoonPage titleKey="nav.projects" descriptionKey="projects.desc" icon="folder" stage={7} />;
     case "templates":
