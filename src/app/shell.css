@@ -145,6 +145,11 @@
   box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
+.shell__status-dot.is-online {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
 .shell__status-text {
   display: flex;
   flex-direction: column;

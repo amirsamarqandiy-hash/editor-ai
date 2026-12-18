@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cx, Icon, Logo, Menu, Modal } from "../design-system";
 import { LANGUAGES, useI18n } from "../i18n/i18n-context";
 import { findRoute, NAV_GROUPS, ROUTES, type RouteId } from "./routes";
+import { useServerStatus } from "../services/useServerStatus";
 import { hrefFor } from "./useRoute";
 import "./shell.css";
 
@@ -19,6 +20,7 @@ type AppShellProps = {
 export function AppShell({ current, children }: AppShellProps) {
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
+  const server = useServerStatus();
   const mainRef = useRef<HTMLElement>(null);
   const currentRoute = findRoute(current);
   const secondaryRoutes = ROUTES.filter((route) => !route.mobilePrimary);
@@ -68,11 +70,11 @@ export function AppShell({ current, children }: AppShellProps) {
         </nav>
 
         <div className="shell__sidebar-footer">
-          <div className="shell__status" title={t("shell.offlineDesc")}>
-            <span className="shell__status-dot" aria-hidden="true" />
+          <div className="shell__status" title={t(server === "online" ? "shell.onlineDesc" : "shell.offlineDesc")}>
+            <span className={cx("shell__status-dot", server === "online" && "is-online")} aria-hidden="true" />
             <span className="shell__status-text">
-              <strong>{t("shell.offline")}</strong>
-              <small>{t("shell.offlineDesc")}</small>
+              <strong>{t(server === "online" ? "shell.online" : "shell.offline")}</strong>
+              <small>{t(server === "online" ? "shell.onlineDesc" : "shell.offlineDesc")}</small>
             </span>
           </div>
           <LanguageMenu align="start" side="top" />

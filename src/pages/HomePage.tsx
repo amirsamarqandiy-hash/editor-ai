@@ -7,12 +7,13 @@ import { hrefFor } from "../app/useRoute";
 type Status = "available" | "partial" | "planned";
 
 /* Haqiqiy holat. Yangi imkoniyat ishga tushganda shu ro'yxat yangilanadi. */
-const STATUS: Array<{ key: TranslationKey; status: Status; stage?: number; localOnly?: boolean }> = [
-  { key: "home.status.upload", status: "available", localOnly: true },
-  { key: "home.status.timeline", status: "available", localOnly: true },
+const STATUS: Array<{ key: TranslationKey; status: Status; stage?: number }> = [
+  { key: "home.status.upload", status: "available" },
+  { key: "home.status.timeline", status: "available" },
+  { key: "home.status.projects", status: "available" },
   { key: "home.status.ai", status: "planned", stage: 8 },
   { key: "home.status.export", status: "available" },
-  { key: "home.status.motionUi", status: "partial", localOnly: true },
+  { key: "home.status.motionUi", status: "partial" },
   { key: "home.status.motion", status: "planned", stage: 9 },
   { key: "home.status.account", status: "planned", stage: 11 },
 ];
@@ -67,7 +68,6 @@ export function HomePage() {
               <div className="status-row" key={item.key}>
                 <div className="status-row__label">
                   {t(item.key)}
-                  {item.localOnly && <span className="status-row__note"> · {t("home.status.localNote")}</span>}
                 </div>
                 <div className="status-row__badges">
                   {item.stage && <Badge tone="neutral">{t("common.stage", { n: item.stage })}</Badge>}

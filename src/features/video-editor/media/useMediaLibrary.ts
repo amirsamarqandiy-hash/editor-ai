@@ -120,5 +120,10 @@ export function useMediaLibrary() {
     setMedia((list) => list.filter((m) => m.id !== id));
   }, []);
 
-  return { media, importFiles, remove };
+  /** Saqlangan loyihadan tayyor fayllarni kutubxonaga qo'yadi (qayta tekshirilmaydi). */
+  const restore = useCallback((items: MediaItem[]) => {
+    setMedia(items);
+  }, []);
+
+  return { media, importFiles, remove, restore };
 }

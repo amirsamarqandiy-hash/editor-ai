@@ -44,7 +44,8 @@ const paths = {
   scissors: "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   volume: "M4 9.5h3.5L12 5v14l-4.5-4.5H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11",
-  skipBack: "M6 5v14M18 5 9 12l9 7z",
+  save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
+  skipBack:"M6 5v14M18 5 9 12l9 7z",
 } as const;
 
 export type IconName = keyof typeof paths;

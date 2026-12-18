@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
-import { Badge, Button, Icon, cx } from "../../design-system";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hrefFor } from "../../app/useRoute";
+import { Button, ErrorState, Icon, LoadingState, cx } from "../../design-system";
 import { useI18n } from "../../i18n/i18n-context";
 import { useMediaQuery } from "../../lib/useMediaQuery";
+import { SaveButton, SaveStatus } from "../projects/SaveBar";
+import { useUnsavedWork } from "../projects/unsavedGuard";
 import { AiPanel } from "../video-editor/components/AiPanel";
 import { useImageAssets } from "./assets/useImageAssets";
 import { MotionPreview } from "./components/MotionPreview";
@@ -9,6 +12,7 @@ import { RenderDialog } from "./components/RenderDialog";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TemplatePicker } from "./components/TemplatePicker";
 import type { FrameAssets } from "./preview/drawFrame";
+import { useMotionProject, type LoadedMotionProject } from "./project/useMotionProject";
 import { getTemplate, initialSettings, switchTemplate } from "./templates";
 import type { MotionSettings, RenderSettings } from "./types";
 import "./motion-studio.css";
@@ -16,7 +20,7 @@ import "./motion-studio.css";
 /*
  * 3D Motion Studio sahifasi (4-bosqich: interfeys).
  * Ko'rinish brauzerda taxminiy chiziladi. Haqiqiy Blender render: sinov 5-bosqichda, ulanish 9-bosqichda.
- * Loyiha saqlanmaydi (7-bosqich). AI orqali yaratish 10-bosqichda.
+ * Loyiha shu kompyuterdagi lokal serverga saqlanadi (7-bosqich). AI orqali yaratish 10-bosqichda.
  */
 
 type MobileTab = "templates" | "settings" | "ai";
@@ -30,6 +34,43 @@ export function MotionStudioPage() {
   const [renderOpen, setRenderOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("templates");
   const images = useImageAssets();
+
+  // ---------- Saqlash va ochish ----------
+  const { setFile: setImageFile } = images;
+  const assets = useMemo(() => ({ logo: images.state.logo.asset, product: images.state.product.asset }), [images.state.logo.asset, images.state.product.asset]);
+  const projectState = useMemo(() => ({ settings, renderSettings }), [settings, renderSettings]);
+  const onProjectLoaded = useCallback(
+    (loaded: LoadedMotionProject) => {
+      setSettings(loaded.state.settings);
+      setRenderSettings(loaded.state.renderSettings);
+      setProjectName(loaded.name);
+      for (const [slot, file] of Object.entries(loaded.files)) void setImageFile(slot as "logo" | "product", file);
+    },
+    [setImageFile],
+  );
+  const project = useMotionProject({
+    name: projectName,
+    state: projectState,
+    assets,
+    assetsLoading: images.state.logo.loading || images.state.product.loading,
+    onLoaded: onProjectLoaded,
+  });
+  useUnsavedWork(project.hasUnsavedWork);
+  const saveRef = useRef(project.save);
+  useEffect(() => {
+    saveRef.current = project.save;
+  }, [project.save]);
+  // Ctrl+S — saqlash
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveRef.current();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const template = getTemplate(settings.template);
   const frameAssets = useMemo<FrameAssets>(
@@ -62,6 +103,34 @@ export function MotionStudioPage() {
     { id: "ai", label: t("editor.tab.ai"), icon: "sparkles" },
   ];
 
+  if (project.loading) {
+    return (
+      <div className="ms">
+        <LoadingState title={t("project.loading")} description={t("project.loadingDesc")} />
+      </div>
+    );
+  }
+  if (project.loadError) {
+    return (
+      <div className="ms">
+        <ErrorState
+          title={t("project.error.title")}
+          description={t(project.loadError)}
+          action={
+            <>
+              <Button variant="primary" onClick={project.retryLoad}>
+                {t("project.retry")}
+              </Button>
+              <a className="ds-btn ds-btn--ghost ds-btn--md" href={hrefFor("projects")}>
+                {t("project.backToList")}
+              </a>
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="ms">
       <header className="ve-header ms-header">
@@ -74,11 +143,10 @@ export function MotionStudioPage() {
             aria-label={t("editor.projectName")}
             maxLength={80}
           />
-          <Badge tone="warning" dot>
-            {t("editor.localOnly")}
-          </Badge>
+          <SaveStatus state={project.saveState} progress={project.progress} />
         </div>
         <div className="ve-header__actions">
+          <SaveButton state={project.saveState} onSave={() => void project.save()} disabled={!project.hasUnsavedWork && project.saveState === "new"} />
           <Button variant="primary" icon="cube" onClick={() => setRenderOpen(true)}>
             {t("motion.render.button")}
           </Button>

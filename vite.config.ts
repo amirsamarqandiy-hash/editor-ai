@@ -1,17 +1,24 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { exportApi } from './server/exportApi.ts'
+import { projectsApi } from './server/projectsApi.ts'
 
-/** Lokal FFmpeg eksport xizmatini dev va preview serveriga ulaydi. */
-function exportService(): Plugin {
+/** Lokal xizmatlarni (FFmpeg eksport va loyihalarni saqlash) dev va preview serveriga ulaydi. */
+function localServices(): Plugin {
   return {
-    name: 'editora-export',
-    configureServer: (server) => void server.middlewares.use('/api/export', exportApi),
-    configurePreviewServer: (server) => void server.middlewares.use('/api/export', exportApi),
+    name: 'editora-local-services',
+    configureServer: (server) => {
+      server.middlewares.use('/api/export', exportApi)
+      server.middlewares.use('/api/projects', projectsApi)
+    },
+    configurePreviewServer: (server) => {
+      server.middlewares.use('/api/export', exportApi)
+      server.middlewares.use('/api/projects', projectsApi)
+    },
   }
 }
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), exportService()],
+  plugins: [react(), localServices()],
 })

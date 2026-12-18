@@ -25,6 +25,8 @@ export type TimelineAction =
   | { type: "split"; clipId: string; at: number; newId: string }
   | { type: "duplicate"; clipId: string; newId: string }
   | { type: "volume"; clipId: string; volume: number }
+  /** Saqlangan loyihani ochish: tarix tozalanadi. */
+  | { type: "load"; tracks: TimelineTracks }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -120,6 +122,7 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
       list[found.index] = { ...found.clip, volume };
       return updateTrack(tracks, found.track, list);
     }
+    case "load":
     case "undo":
     case "redo":
       return tracks;
@@ -127,6 +130,7 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
 }
 
 export function timelineReducer(state: TimelineHistory, action: TimelineAction): TimelineHistory {
+  if (action.type === "load") return { past: [], present: action.tracks, future: [] };
   if (action.type === "undo") {
     if (state.past.length === 0) return state;
     return {

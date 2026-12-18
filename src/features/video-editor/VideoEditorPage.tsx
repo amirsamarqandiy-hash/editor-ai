@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type DragEvent } from "react";
-import { Badge, Button, Icon, Modal, Select, cx } from "../../design-system";
+import { hrefFor } from "../../app/useRoute";
+import { Button, ErrorState, Icon, LoadingState, Modal, Select, cx } from "../../design-system";
 import { useI18n } from "../../i18n/i18n-context";
 import { useMediaQuery } from "../../lib/useMediaQuery";
+import { SaveButton, SaveStatus } from "../projects/SaveBar";
+import { useUnsavedWork } from "../projects/unsavedGuard";
 import { AiPanel } from "./components/AiPanel";
 import { ClipInspector } from "./components/ClipInspector";
 import { ExportDialog } from "./components/ExportDialog";
@@ -13,6 +16,7 @@ import { Timeline } from "./components/Timeline";
 import { useExport } from "./export/useExport";
 import { AUDIO_ACCEPT, VIDEO_ACCEPT } from "./media/validateFile";
 import { useMediaLibrary } from "./media/useMediaLibrary";
+import { useVideoProject, type LoadedVideoProject } from "./project/useVideoProject";
 import { createPlaybackStore } from "./timeline/playbackStore";
 import { totalDuration } from "./timeline/timelineMath";
 import { findClip, initialHistory, timelineReducer } from "./timeline/timelineReducer";
@@ -21,8 +25,8 @@ import "./video-editor.css";
 
 /*
  * Video Editor sahifasi: barcha qismlarni birlashtiradi.
- * Hamma narsa shu brauzerda ishlaydi: fayllar serverga yuborilmaydi, loyiha saqlanmaydi (7-bosqich).
- * AI montaj 8-bosqichda, haqiqiy MP4 eksport 6-bosqichda qo'shiladi.
+ * Loyiha shu kompyuterdagi lokal serverga saqlanadi (7-bosqich) va "Loyihalarim"dan qayta ochiladi.
+ * Haqiqiy MP4 eksport — 6-bosqich, AI montaj — 8-bosqichda.
  */
 
 type MobileTab = "media" | "timeline" | "ai";
@@ -50,6 +54,30 @@ export function VideoEditorPage() {
   const [pendingRemoval, setPendingRemoval] = useState<MediaItem | null>(null);
   const [fileDragOver, setFileDragOver] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("media");
+
+  // ---------- Saqlash va ochish ----------
+  const { restore } = library;
+  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, cues, tracks }), [ratio, exportSettings, subtitlesOn, cues, tracks]);
+  const onProjectLoaded = useCallback(
+    (loaded: LoadedVideoProject) => {
+      restore(loaded.media);
+      dispatch({ type: "load", tracks: loaded.state.tracks });
+      setProjectName(loaded.name);
+      setRatio(loaded.state.ratio);
+      setExportSettings(loaded.state.exportSettings);
+      setSubtitlesOn(loaded.state.subtitlesOn);
+      setCues(loaded.state.cues);
+      setSelectedMediaId("");
+      setSelectedClipId(null);
+    },
+    [restore],
+  );
+  const project = useVideoProject({ name: projectName, state: projectState, media: library.media, onLoaded: onProjectLoaded });
+  useUnsavedWork(project.hasUnsavedWork);
+  const saveRef = useRef(project.save);
+  useEffect(() => {
+    saveRef.current = project.save;
+  }, [project.save]);
 
   const videoInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -179,15 +207,17 @@ export function VideoEditorPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeClipId, store, total]);
 
-  // Sahifani yopishdan oldin ogohlantirish: ishlar saqlanmaydi
+  // Ctrl+S — saqlash (matn yozayotganda ham ishlaydi)
   useEffect(() => {
-    if (library.media.length === 0) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [library.media.length]);
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveRef.current();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Boshqa sahifaga o'tilganda ijroni to'xtatish
   useEffect(() => () => store.setPlaying(false), [store]);
@@ -243,6 +273,34 @@ export function VideoEditorPage() {
     { id: "ai", label: t("editor.tab.ai"), icon: "sparkles" },
   ];
 
+  if (project.loading) {
+    return (
+      <div className="ve">
+        <LoadingState title={t("project.loading")} description={t("project.loadingDesc")} />
+      </div>
+    );
+  }
+  if (project.loadError) {
+    return (
+      <div className="ve">
+        <ErrorState
+          title={t("project.error.title")}
+          description={t(project.loadError)}
+          action={
+            <>
+              <Button variant="primary" onClick={project.retryLoad}>
+                {t("project.retry")}
+              </Button>
+              <a className="ds-btn ds-btn--ghost ds-btn--md" href={hrefFor("projects")}>
+                {t("project.backToList")}
+              </a>
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="ve" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(event) => hasFiles(event) && event.preventDefault()} onDrop={onDrop}>
       <input ref={videoInputRef} type="file" accept={VIDEO_ACCEPT} multiple hidden onChange={(event) => {
@@ -264,11 +322,10 @@ export function VideoEditorPage() {
             aria-label={t("editor.projectName")}
             maxLength={80}
           />
-          <Badge tone="warning" dot>
-            {t("editor.localOnly")}
-          </Badge>
+          <SaveStatus state={project.saveState} progress={project.progress} />
         </div>
         <div className="ve-header__actions">
+          <SaveButton state={project.saveState} onSave={() => void project.save()} disabled={!project.hasUnsavedWork && project.saveState === "new"} />
           <Select
             aria-label={t("editor.ratio")}
             value={ratio}

@@ -10,6 +10,8 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { DesignSystemPage } from "./pages/DesignSystemPage";
 import { VideoEditorPage } from "./features/video-editor/VideoEditorPage";
 import { MotionStudioPage } from "./features/motion-studio/MotionStudioPage";
+import { NavigationGuard } from "./features/projects/NavigationGuard";
+import { ProjectsPage } from "./features/projects/ProjectsPage";
 import "./pages/pages.css";
 
 function CurrentPage({ route }: { route: RouteId }) {
@@ -21,7 +23,7 @@ function CurrentPage({ route }: { route: RouteId }) {
     case "motion":
       return <MotionStudioPage />;
     case "projects":
-      return <ComingSoonPage titleKey="nav.projects" descriptionKey="projects.desc" icon="folder" stage={7} />;
+      return <ProjectsPage />;
     case "templates":
       return <ComingSoonPage titleKey="nav.templates" descriptionKey="templates.desc" icon="template" stage={12} />;
     case "billing":
@@ -43,6 +45,7 @@ function Root() {
       <AppShell current={route}>
         <CurrentPage route={route} />
       </AppShell>
+      <NavigationGuard />
     </ToastProvider>
   );
 }
