@@ -1321,3 +1321,58 @@
   flex: 1;
   min-width: 0;
 }
+
+/* ---------- AI xotirasi va vazifa (10-bosqich) ---------- */
+.ai-role {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.ai-memory {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+  font-size: var(--fs-sm);
+}
+
+.ai-memory summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.ai-memory ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-memory li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ai-memory li button {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.ai-memory li button:hover {
+  color: var(--text-1);
+}
+
+.ai-memory__empty,
+.ai-memory__hint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}

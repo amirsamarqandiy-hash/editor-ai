@@ -382,3 +382,45 @@
     gap: var(--space-1);
   }
 }
+
+/* ---------- AI sozlamalari va xotira (10-bosqich) ---------- */
+.ai-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ai-settings__row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.ai-settings__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.ai-settings__usage,
+.ai-settings__links {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.ai-settings__links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ai-settings__links a {
+  color: var(--accent-text);
+}
+
+@media (max-width: 560px) {
+  .ai-settings__grid {
+    grid-template-columns: 1fr;
+  }
+}

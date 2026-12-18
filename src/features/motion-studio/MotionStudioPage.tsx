@@ -7,8 +7,11 @@ import { SaveButton, SaveStatus } from "../projects/SaveBar";
 import { useUnsavedWork } from "../projects/unsavedGuard";
 import { AiPanel } from "../video-editor/components/AiPanel";
 import { useImageAssets } from "./assets/useImageAssets";
+import { MotionAiPanel, type MotionChanges } from "./components/MotionAiPanel";
 import { MotionPreview } from "./components/MotionPreview";
-import { useBlenderRender } from "./render/useBlenderRender";
+import { useAiStatus } from "../../services/aiApi";
+import { useBlenderRender, type RenderTarget } from "./render/useBlenderRender";
+import { GpuPaymentDialog } from "./components/GpuPaymentDialog";
 import { RenderDialog } from "./components/RenderDialog";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TemplatePicker } from "./components/TemplatePicker";
@@ -33,9 +36,13 @@ export function MotionStudioPage() {
   const [renderSettings, setRenderSettings] = useState<RenderSettings>({ resolution: "1080p", fps: 30, quality: "draft" });
   const [projectName, setProjectName] = useState("");
   const [renderOpen, setRenderOpen] = useState(false);
+  const [gpuOpen, setGpuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("templates");
   const images = useImageAssets();
   const renderer = useBlenderRender();
+  const aiConfigured = useAiStatus()?.configured === true;
+  const [renderTarget, setRenderTarget] = useState<RenderTarget>("local");
+  const [beforeAi, setBeforeAi] = useState<MotionSettings | null>(null);
 
   // ---------- Saqlash va ochish ----------
   const { setFile: setImageFile } = images;
@@ -92,7 +99,26 @@ export function MotionStudioPage() {
   const settingsPanel = (
     <SettingsPanel settings={settings} onChange={update} assets={images.state} onPickAsset={images.setFile} onClearAsset={images.clear} />
   );
-  const ai = (
+  // AI o'zgartirishi: avvalgi holat saqlanadi, "Qaytarish" bilan tiklanadi
+  const applyAi = (changes: MotionChanges) => {
+    setBeforeAi((saved) => saved ?? settings);
+    setSettings((prev) => {
+      const base = changes.template && changes.template !== prev.template ? switchTemplate(prev, changes.template, t) : prev;
+      const { colors, template, ...rest } = changes;
+      return { ...base, ...rest, template: template ?? base.template, colors: { ...base.colors, ...colors } };
+    });
+  };
+  const ai = aiConfigured ? (
+    <MotionAiPanel
+      settings={settings}
+      onApply={applyAi}
+      canUndo={beforeAi !== null}
+      onUndo={() => {
+        if (beforeAi) setSettings(beforeAi);
+        setBeforeAi(null);
+      }}
+    />
+  ) : (
     <AiPanel
       suggestions={["motion.ai.suggestion.logo", "motion.ai.suggestion.product", "motion.ai.suggestion.sale"]}
       subtitleKey="motion.ai.subtitle"
@@ -202,7 +228,22 @@ export function MotionStudioPage() {
         onChange={setRenderSettings}
         renderer={renderer}
         missingProduct={settings.template === "product-spin" && !images.state.product.asset}
-        onStart={() => void renderer.start({ motion: settings, settings: renderSettings, logo: images.state.logo.asset, product: images.state.product.asset })}
+        target={renderTarget}
+        onTargetChange={setRenderTarget}
+        onOpenGpu={() => {
+          setRenderOpen(false);
+          setGpuOpen(true);
+        }}
+        onStart={() => void renderer.start({ target: renderTarget, motion: settings, settings: renderSettings, logo: images.state.logo.asset, product: images.state.product.asset })}
+      />
+      <GpuPaymentDialog
+        open={gpuOpen}
+        onClose={() => {
+          setGpuOpen(false);
+          renderer.refresh();
+          setRenderOpen(true);
+        }}
+        onSaved={renderer.refresh}
       />
     </div>
   );

@@ -7,13 +7,17 @@
  * - rasm fayllarini server nomlaydi va ichini (PNG/JPEG/WEBP belgisi) tekshiradi;
  * - Blender skriptlarsiz va internetsiz ishga tushadi, chiqish joyini server belgilaydi;
  * - bir vaqtda bitta render (kuchsiz kompyuter), 60 daqiqalik chegara.
+ *
+ * GPU rejimi (pullik, RunPod Serverless): kalit va endpoint faqat shu serverda saqlanadi; brauzerga qaytarilmaydi.
+ * GPU ishi foydalanuvchi aniq tasdiqlagandan keyingina boshlanadi (brauzerda), har ishga vaqt chegarasi qo'yiladi
+ * va bekor qilinsa, RunPod'ga ham bekor qilish yuboriladi (pul yechilishi to'xtashi uchun).
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, readdirSync } from "node:fs";
-import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Transform } from "node:stream";
@@ -23,6 +27,11 @@ import { ApiError, checkOrigin, readJson, send } from "./common.ts";
 const ROOT = join(tmpdir(), "editora-render");
 const TIMEOUT_MS = 60 * 60 * 1000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const GPU_DIR = join(process.env.EDITORA_DATA_DIR || join(homedir(), "editora-data"), "render");
+const GPU_FILE = join(GPU_DIR, "gpu.json");
+const RUNPOD = (process.env.RUNPOD_BASE_URL || "https://api.runpod.ai").replace(/\/+$/, "");
+const DEFAULT_GPU_MINUTES = 20;
+const SAMPLES = { draft: 32, final: 128 } as const;
 
 type JobState = "uploading" | "rendering" | "done" | "error" | "cancelled";
 type Job = {
@@ -33,6 +42,10 @@ type Job = {
   frame: number;
   total: number;
   seconds: number;
+  target: "local" | "gpu";
+  /** GPU rejimi: RunPod ish raqami va holati. */
+  remoteId?: string;
+  phase?: "queued" | "running";
   /** Birinchi kadr tayyor bo'lgan vaqt (u sahnani tayyorlash uchun uzoq ketadi, tezlik hisobiga kirmaydi). */
   firstSeconds?: number;
   error?: string;
@@ -135,6 +148,140 @@ async function hasMp4Header(file: string): Promise<boolean> {
   }
 }
 
+// ---------- GPU sozlamalari (RunPod) ----------
+type GpuConfig = { apiKey?: string; endpointId?: string; timeoutMinutes: number };
+
+async function loadGpu(): Promise<GpuConfig> {
+  try {
+    const data = JSON.parse(await readFile(GPU_FILE, "utf8")) as Partial<GpuConfig>;
+    return {
+      apiKey: typeof data.apiKey === "string" ? data.apiKey : undefined,
+      endpointId: typeof data.endpointId === "string" ? data.endpointId : undefined,
+      timeoutMinutes: Number.isInteger(data.timeoutMinutes) && (data.timeoutMinutes as number) >= 5 && (data.timeoutMinutes as number) <= 60 ? (data.timeoutMinutes as number) : DEFAULT_GPU_MINUTES,
+    };
+  } catch {
+    return { timeoutMinutes: DEFAULT_GPU_MINUTES };
+  }
+}
+
+async function saveGpu(config: GpuConfig) {
+  await mkdir(GPU_DIR, { recursive: true });
+  const tmp = `${GPU_FILE}.${randomUUID()}.tmp`;
+  await writeFile(tmp, JSON.stringify(config), { encoding: "utf8", mode: 0o600 });
+  await rename(tmp, GPU_FILE);
+  await chmod(GPU_FILE, 0o600).catch(() => undefined);
+}
+
+const gpuReady = (config: GpuConfig) => Boolean(config.apiKey && config.endpointId);
+const publicGpu = (config: GpuConfig) => ({ configured: gpuReady(config), endpointId: config.endpointId ?? "", timeoutMinutes: config.timeoutMinutes });
+
+async function runpod<T>(config: GpuConfig, path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${RUNPOD}/v2/${config.endpointId}${path}`, {
+      method: body === undefined && !path.startsWith("/cancel") ? "GET" : "POST",
+      headers: { authorization: `Bearer ${config.apiKey}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    throw new ApiError(502, "gpu-unreachable");
+  }
+  if (response.status === 401 || response.status === 403) throw new ApiError(401, "gpu-bad-key");
+  if (response.status === 404) throw new ApiError(404, "gpu-bad-endpoint");
+  if (!response.ok) {
+    console.error("[render] RunPod javobi:", response.status);
+    throw new ApiError(502, "gpu-failed");
+  }
+  return (await response.json().catch(() => ({}))) as T;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** RunPod ishini kuzatadi: navbat, kadr progressi, natija. Bekor qilinsa yoki tugasa to'xtaydi. */
+async function trackRemote(job: Job, config: GpuConfig) {
+  const deadline = Date.now() + (config.timeoutMinutes + 10) * 60_000;
+  let failures = 0;
+  while (job.state === "rendering" && Date.now() < deadline) {
+    await sleep(3000);
+    if (job.state !== "rendering") return;
+    try {
+      const data = await runpod<{ status?: string; output?: unknown; error?: string }>(config, `/status/${job.remoteId}`);
+      failures = 0;
+      if (data.status === "IN_QUEUE") job.phase = "queued";
+      else if (data.status === "IN_PROGRESS") {
+        job.phase = "running";
+        const match = typeof data.output === "string" ? /^EDITORA_PROGRESS (\d+) (\d+) ([\d.]+)/.exec(data.output) : null;
+        if (match) {
+          job.frame = Number(match[1]);
+          job.total = Number(match[2]);
+          job.seconds = Number(match[3]);
+          if (job.firstSeconds === undefined && job.frame > 0) job.firstSeconds = job.seconds;
+        }
+      } else if (data.status === "COMPLETED") {
+        const output = (data.output ?? {}) as { video_b64?: unknown; error?: unknown };
+        if (typeof output.error === "string") throw new ApiError(502, /^[a-z-]{3,30}$/.test(output.error) ? output.error : "gpu-failed");
+        if (typeof output.video_b64 !== "string") throw new ApiError(502, "gpu-failed");
+        const video = Buffer.from(output.video_b64, "base64");
+        const file = join(job.dir, "result.mp4");
+        await writeFile(file, video);
+        if (video.length < 1024 || !(await hasMp4Header(file))) throw new ApiError(502, "gpu-failed");
+        job.size = video.length;
+        job.state = "done";
+        return;
+      } else if (data.status === "FAILED" || data.status === "CANCELLED" || data.status === "TIMED_OUT") {
+        throw new ApiError(502, data.status === "TIMED_OUT" ? "timeout" : "gpu-failed");
+      }
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 404 || error.message === "timeout" || error.message === "too-large" || error.message === "bad-params" || error.message === "blender-failed" || error.message === "bad-image" || error.message === "gpu-failed")) {
+        job.state = "error";
+        job.error = error.message;
+        return;
+      }
+      // Tarmoq vaqtincha uzilishi: bir necha marta qayta urinamiz
+      failures += 1;
+      if (failures >= 10) {
+        job.state = "error";
+        job.error = "gpu-unreachable";
+        return;
+      }
+    }
+  }
+  if (job.state === "rendering") {
+    job.state = "error";
+    job.error = "timeout";
+  }
+}
+
+async function startRemote(job: Job, spec: ReturnType<typeof parseSpec>, quality: "draft" | "final") {
+  const config = await loadGpu();
+  if (!gpuReady(config)) throw new ApiError(503, "gpu-not-configured");
+  const images: Record<string, string> = {};
+  for (const [name, file] of job.images) {
+    if (!file.endsWith(".png")) throw new ApiError(400, "bad-image");
+    images[name] = (await readFile(join(job.dir, file))).toString("base64");
+  }
+  // Rasm nomlarini ishchining o'zi qo'yadi
+  const { logo: _logo, product: _product, ...rest } = spec as typeof spec & { logo?: string; product?: string };
+  void _logo;
+  void _product;
+  const params = { ...rest, engine: "cycles", samples: SAMPLES[quality], gpu: true };
+  const started = await runpod<{ id?: string }>(config, "/run", {
+    input: { params, images },
+    policy: { executionTimeout: config.timeoutMinutes * 60_000, ttl: (config.timeoutMinutes + 10) * 60_000 },
+  });
+  if (typeof started.id !== "string" || !/^[A-Za-z0-9-]{8,80}$/.test(started.id)) throw new ApiError(502, "gpu-failed");
+  job.remoteId = started.id;
+  job.phase = "queued";
+  void trackRemote(job, config);
+}
+
+async function cancelRemote(job: Job) {
+  if (job.target !== "gpu" || !job.remoteId) return;
+  const config = await loadGpu();
+  if (gpuReady(config)) await runpod(config, `/cancel/${job.remoteId}`, {}).catch(() => undefined);
+}
+
 // ---------- Render ----------
 function startRender(job: Job, blender: string) {
   const output = join(job.dir, "result.mp4");
@@ -196,6 +343,7 @@ function startRender(job: Job, blender: string) {
 async function discard(job: Job) {
   job.state = "cancelled";
   job.child?.kill();
+  await cancelRemote(job);
   jobs.delete(job.id);
   await rm(job.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => undefined);
 }
@@ -204,16 +352,47 @@ async function discard(job: Job) {
 async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
   checkOrigin(req);
   const blender = findBlender();
+  const localReady = Boolean(blender && existsSync(scriptPath()));
 
-  if (req.method === "GET" && path === "/status") return send(res, 200, { blender: Boolean(blender && existsSync(scriptPath())) });
-  if (!blender || !existsSync(scriptPath())) throw new ApiError(503, "blender-missing");
+  if (req.method === "GET" && path === "/status") return send(res, 200, { blender: localReady, gpu: gpuReady(await loadGpu()) });
+
+  if (path === "/gpu") {
+    if (req.method === "GET") return send(res, 200, publicGpu(await loadGpu()));
+    if (req.method === "PUT") {
+      const data = await readJson(req, 4 * 1024);
+      const config = await loadGpu();
+      if (data.apiKey !== undefined) {
+        if (typeof data.apiKey !== "string" || !/^[A-Za-z0-9_-]{16,200}$/.test(data.apiKey.trim())) throw new ApiError(400, "bad-key-format");
+        config.apiKey = data.apiKey.trim();
+      }
+      if (data.endpointId !== undefined) {
+        if (typeof data.endpointId !== "string" || !/^[a-z0-9]{8,40}$/.test(data.endpointId.trim())) throw new ApiError(400, "bad-endpoint-format");
+        config.endpointId = data.endpointId.trim();
+      }
+      if (data.timeoutMinutes !== undefined) {
+        if (typeof data.timeoutMinutes !== "number" || !Number.isInteger(data.timeoutMinutes) || data.timeoutMinutes < 5 || data.timeoutMinutes > 60) throw new ApiError(400, "bad-request");
+        config.timeoutMinutes = data.timeoutMinutes;
+      }
+      await saveGpu(config);
+      return send(res, 200, publicGpu(config));
+    }
+    if (req.method === "DELETE") {
+      await rm(GPU_FILE, { force: true });
+      return send(res, 200, {});
+    }
+    throw new ApiError(404, "not-found");
+  }
 
   if (req.method === "POST" && path === "/jobs") {
+    const body = await readJson(req, 1024);
+    const target = body.target === "gpu" ? "gpu" : "local";
+    if (target === "local" && !localReady) throw new ApiError(503, "blender-missing");
+    if (target === "gpu" && !gpuReady(await loadGpu())) throw new ApiError(503, "gpu-not-configured");
     if ([...jobs.values()].some((job) => job.state === "rendering")) throw new ApiError(409, "busy");
     await Promise.all([...jobs.values()].map(discard));
     await rm(ROOT, { recursive: true, force: true }).catch(() => undefined);
     const id = randomUUID();
-    const job: Job = { id, dir: join(ROOT, id), images: new Map(), state: "uploading", frame: 0, total: 0, seconds: 0 };
+    const job: Job = { id, dir: join(ROOT, id), images: new Map(), state: "uploading", frame: 0, total: 0, seconds: 0, target };
     await mkdir(job.dir, { recursive: true });
     jobs.set(id, job);
     return send(res, 200, { id });
@@ -248,7 +427,19 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
 
   if (req.method === "POST" && action === "start") {
     if (job.state !== "uploading") throw new ApiError(400, "bad-request");
-    const spec = parseSpec(await readJson(req, 16 * 1024), job);
+    const body = await readJson(req, 16 * 1024);
+    const spec = parseSpec(body, job);
+    if (job.target === "gpu") {
+      job.state = "rendering";
+      try {
+        await startRemote(job, spec, body.quality === "final" ? "final" : "draft");
+      } catch (error) {
+        job.state = "error";
+        throw error;
+      }
+      return send(res, 202, { id: job.id });
+    }
+    if (!blender) throw new ApiError(503, "blender-missing");
     await writeFile(join(job.dir, "params.json"), JSON.stringify(spec), "utf8");
     job.state = "rendering";
     startRender(job, blender);
@@ -267,7 +458,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
   if (req.method === "GET" && !action) {
     // Kadr tezligi: birinchi kadrdan keyingi kadrlar bo'yicha (kamida 3 kadr tayyor bo'lganda)
     const rate = job.firstSeconds !== undefined && job.frame >= 3 ? (job.seconds - job.firstSeconds) / (job.frame - 1) : null;
-    return send(res, 200, { state: job.state, frame: job.frame, total: job.total, rate, error: job.error, size: job.size });
+    return send(res, 200, { state: job.state, frame: job.frame, total: job.total, rate, phase: job.phase, target: job.target, error: job.error, size: job.size });
   }
 
   if (req.method === "DELETE" && !action) {

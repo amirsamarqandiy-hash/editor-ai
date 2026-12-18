@@ -10,12 +10,15 @@ import type { ImageAsset, MotionSettings, RenderSettings } from "../types";
 export type RenderState =
   | { status: "idle" }
   | { status: "uploading" }
-  | { status: "preparing" }
+  | { status: "preparing"; phase?: "queued" | "running" }
   | { status: "rendering"; frame: number; total: number; rate: number | null }
   | { status: "done"; url: string; size: number }
   | { status: "error"; errorKey: TranslationKey };
 
+export type RenderTarget = "local" | "gpu";
+
 export type RenderRequest = {
+  target: RenderTarget;
   motion: MotionSettings;
   settings: RenderSettings;
   logo?: ImageAsset;
@@ -35,6 +38,11 @@ const ERRORS: Record<string, TranslationKey> = {
   timeout: "motion.render.error.timeout",
   "bad-params": "motion.render.error.params",
   "bad-request": "motion.render.error.params",
+  "gpu-not-configured": "motion.render.error.gpuSetup",
+  "gpu-bad-key": "motion.render.error.gpuKey",
+  "gpu-bad-endpoint": "motion.render.error.gpuEndpoint",
+  "gpu-unreachable": "motion.render.error.gpuNet",
+  "gpu-failed": "motion.render.error.gpuFailed",
 };
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
@@ -61,18 +69,22 @@ function toPng(asset: ImageAsset): Promise<Blob> {
 export function useBlenderRender() {
   const [state, setState] = useState<RenderState>({ status: "idle" });
   const [available, setAvailable] = useState<boolean | null>(null);
+  const [gpuAvailable, setGpuAvailable] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const jobId = useRef<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    request<{ blender: boolean }>("/status", {})
-      .then((data) => alive && setAvailable(data.blender))
-      .catch(() => alive && setAvailable(false));
-    return () => {
-      alive = false;
-    };
+  const refresh = useCallback(() => {
+    request<{ blender: boolean; gpu: boolean }>("/status", {})
+      .then((data) => {
+        setAvailable(data.blender);
+        setGpuAvailable(data.gpu);
+      })
+      .catch(() => setAvailable(false));
   }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const release = useCallback(() => {
     controller.current?.abort();
@@ -89,7 +101,7 @@ export function useBlenderRender() {
   }, [release]);
 
   const start = useCallback(
-    async ({ motion, settings, logo, product }: RenderRequest) => {
+    async ({ target, motion, settings, logo, product }: RenderRequest) => {
       release();
       const abort = new AbortController();
       controller.current = abort;
@@ -97,7 +109,7 @@ export function useBlenderRender() {
       try {
         setState({ status: "uploading" });
         const json = { ...HEADERS, "content-type": "application/json" };
-        const { id } = await request<{ id: string }>("/jobs", { method: "POST", headers: json, body: JSON.stringify({}), signal });
+        const { id } = await request<{ id: string }>("/jobs", { method: "POST", headers: json, body: JSON.stringify({ target }), signal });
         jobId.current = id;
 
         const uses = motion.template === "product-spin" ? { logo, product } : { logo };
@@ -121,6 +133,7 @@ export function useBlenderRender() {
             ratio: motion.ratio,
             resolution: settings.resolution,
             fps: settings.fps,
+            quality: settings.quality,
           }),
         });
         setState({ status: "preparing" });
@@ -128,13 +141,13 @@ export function useBlenderRender() {
         for (;;) {
           await wait(1500);
           if (signal.aborted) return;
-          const job = await request<{ state: string; frame: number; total: number; rate: number | null; error?: string; size?: number }>(`/jobs/${id}`, { signal });
+          const job = await request<{ state: string; frame: number; total: number; rate: number | null; phase?: "queued" | "running"; error?: string; size?: number }>(`/jobs/${id}`, { signal });
           if (job.state === "done") {
             setState({ status: "done", url: `${API}/jobs/${id}/result`, size: job.size ?? 0 });
             return;
           }
           if (job.state !== "rendering") throw new Error(job.error ?? "blender-failed");
-          setState(job.frame > 0 ? { status: "rendering", frame: job.frame, total: job.total, rate: job.rate } : { status: "preparing" });
+          setState(job.frame > 0 ? { status: "rendering", frame: job.frame, total: job.total, rate: job.rate } : { status: "preparing", phase: job.phase });
         }
       } catch (error) {
         if (signal.aborted) return;
@@ -145,7 +158,7 @@ export function useBlenderRender() {
     [release],
   );
 
-  return { state, available, start, reset };
+  return { state, available, gpuAvailable, refresh, start, reset };
 }
 
 export type BlenderRenderController = ReturnType<typeof useBlenderRender>;

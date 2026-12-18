@@ -2,9 +2,11 @@ import { Card, CardHeader, Icon } from "../design-system";
 import { LANGUAGES, useI18n } from "../i18n/i18n-context";
 import { Page } from "../app/Page";
 import { hrefFor } from "../app/useRoute";
+import { AiSettings } from "./AiSettings";
+import { GpuSettings } from "./GpuSettings";
 
-const APP_VERSION = "0.9.0";
-const CURRENT_STAGE = 9;
+const APP_VERSION = "0.10.0";
+const CURRENT_STAGE = 10;
 
 export function SettingsPage() {
   const { t, language, setLanguage } = useI18n();
@@ -22,6 +24,10 @@ export function SettingsPage() {
             ))}
           </div>
         </Card>
+
+        <AiSettings />
+
+        <GpuSettings />
 
         <Card>
           <CardHeader title={t("settings.about")} />

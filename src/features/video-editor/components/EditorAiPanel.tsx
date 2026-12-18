@@ -2,6 +2,7 @@ import { useState, type Dispatch } from "react";
 import { Badge, Button, Icon, IconButton, Notice, Spinner } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import type { TranslationKey } from "../../../i18n/uz";
+import { AgentMemory } from "../../ai/AgentMemory";
 import { useAiDirector } from "../ai/useAiDirector";
 import type { TimelineAction } from "../timeline/timelineReducer";
 import type { MediaItem, TimelineTracks } from "../types";
@@ -44,11 +45,12 @@ export function EditorAiPanel({ media, tracks, dispatch, onSubtitles, onBeforeEd
           <p className="ve-panel__sub">{t("ai.subtitle")}</p>
         </div>
         <Badge tone="success" dot>
-          {t("ai.local")}
+          {director.agent.configured ? "OpenAI" : t("ai.local")}
         </Badge>
       </div>
 
-      <Notice tone="info">{t("ai.localNotice")}</Notice>
+      <Notice tone="info">{director.agent.configured ? t("ai.privacy") : t("ai.localNotice")}</Notice>
+      {director.agent.configured && <p className="ai-role">{t("editor.ai.role")}</p>}
 
       <div className="ve-ai__messages" aria-live="polite">
         {director.messages.length === 0 ? (
@@ -79,6 +81,8 @@ export function EditorAiPanel({ media, tracks, dispatch, onSubtitles, onBeforeEd
           </div>
         )}
       </div>
+
+      {director.agent.configured && <AgentMemory facts={director.agent.facts} onForget={(id) => void director.agent.forget(id)} onClear={() => void director.agent.clear()} />}
 
       <div className="ve-ai__composer">
         <textarea

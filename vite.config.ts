@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { aiApi } from './server/aiApi.ts'
 import { exportApi } from './server/exportApi.ts'
 import { projectsApi } from './server/projectsApi.ts'
 import { renderApi } from './server/renderApi.ts'
@@ -12,11 +13,13 @@ function localServices(): Plugin {
       server.middlewares.use('/api/export', exportApi)
       server.middlewares.use('/api/projects', projectsApi)
       server.middlewares.use('/api/render', renderApi)
+      server.middlewares.use('/api/ai', aiApi)
     },
     configurePreviewServer: (server) => {
       server.middlewares.use('/api/export', exportApi)
       server.middlewares.use('/api/projects', projectsApi)
       server.middlewares.use('/api/render', renderApi)
+      server.middlewares.use('/api/ai', aiApi)
     },
   }
 }

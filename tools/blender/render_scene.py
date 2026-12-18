@@ -22,10 +22,11 @@ RATIOS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1)}
 RESOLUTIONS = {"360p": 360, "720p": 720, "1080p": 1080, "2160p": 2160}
 TEMPLATES = ("logo-reveal", "product-spin", "text-promo")
 CAMERAS = ("static", "push", "orbit")
+ENGINES = ("eevee", "cycles")
 MATERIALS = {"matte": (0.0, 0.8), "glossy": (0.0, 0.18), "metal": (1.0, 0.28)}
 FPS = (24, 30, 60)
 COLOR_KEYS = ("background", "primary", "accent", "text")
-ALLOWED_KEYS = {"template", "camera", "headline", "subtitle", "colors", "material", "duration", "ratio", "resolution", "fps", "logo", "product"}
+ALLOWED_KEYS = {"template", "camera", "headline", "subtitle", "colors", "material", "duration", "ratio", "resolution", "fps", "logo", "product", "engine", "samples", "gpu"}
 LOGO_NAME = re.compile(r"^[A-Za-z0-9 _.-]{1,80}\.(png|jpg|jpeg|webp)$", re.IGNORECASE)
 MAX_PARAMS_BYTES = 16 * 1024
 
@@ -55,6 +56,9 @@ def load_params(path):
 
     data.setdefault("template", "logo-reveal")
     data.setdefault("camera", "push")
+    data.setdefault("engine", "eevee")
+    data.setdefault("samples", 64)
+    data.setdefault("gpu", False)
 
     def choice(key, options):
         value = data.get(key)
@@ -87,6 +91,11 @@ def load_params(path):
 
     logo_path = image_path("logo")
     product_path = image_path("product")
+    samples = data.get("samples")
+    if type(samples) is not int or not 4 <= samples <= 512:
+        raise ParamError("samples: 4 dan 512 gacha butun son")
+    if type(data.get("gpu")) is not bool:
+        raise ParamError("gpu: true yoki false")
     template = choice("template", TEMPLATES)
     if template == "product-spin" and product_path is None:
         raise ParamError("product-spin shabloni uchun mahsulot rasmi kerak")
@@ -104,6 +113,9 @@ def load_params(path):
         "product_path": product_path,
         "template": template,
         "camera": choice("camera", CAMERAS),
+        "engine": choice("engine", ENGINES),
+        "samples": samples,
+        "gpu": data["gpu"],
     }
 
 
@@ -306,6 +318,32 @@ def build_text_promo(p, total, aspect):
         pop_in(subtitle, total * 0.4, total * 0.62, 0.4)
 
 
+def setup_cycles(scene, samples, use_gpu):
+    """Cycles: sifatli yorug'lik. GPU bo'lsa (render server), mavjud GPU yoqiladi; topilmasa, CPU'da davom etadi va shu yoziladi."""
+    scene.render.engine = "CYCLES"
+    cycles = scene.cycles
+    cycles.samples = samples
+    cycles.use_denoising = True
+    cycles.device = "CPU"
+    if not use_gpu:
+        return
+    preferences = bpy.context.preferences.addons["cycles"].preferences
+    for backend in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
+        try:
+            preferences.compute_device_type = backend
+        except TypeError:
+            continue
+        preferences.refresh_devices() if hasattr(preferences, "refresh_devices") else preferences.get_devices()
+        devices = [d for d in preferences.devices if d.type == backend]
+        if devices:
+            for device in devices:
+                device.use = True
+            cycles.device = "GPU"
+            print(f"EDITORA_DEVICE {backend} {len(devices)}", flush=True)
+            return
+    print("EDITORA_DEVICE CPU 0", flush=True)
+
+
 def build_scene(p):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -322,8 +360,11 @@ def build_scene(p):
     scene.frame_end = p["duration"] * p["fps"]
     total = scene.frame_end
 
-    scene.render.engine = "BLENDER_EEVEE"
-    scene.eevee.taa_render_samples = 16  # kuchsiz kompyuter uchun
+    if p["engine"] == "cycles":
+        setup_cycles(scene, p["samples"], p["gpu"])
+    else:
+        scene.render.engine = "BLENDER_EEVEE"
+        scene.eevee.taa_render_samples = 16  # kuchsiz kompyuter uchun
     scene.view_settings.view_transform = "Standard"
 
     world = bpy.data.worlds.new("world")
