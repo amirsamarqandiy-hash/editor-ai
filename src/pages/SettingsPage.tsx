@@ -3,8 +3,8 @@ import { LANGUAGES, useI18n } from "../i18n/i18n-context";
 import { Page } from "../app/Page";
 import { hrefFor } from "../app/useRoute";
 
-const APP_VERSION = "0.5.0";
-const CURRENT_STAGE = 5;
+const APP_VERSION = "0.6.0";
+const CURRENT_STAGE = 6;
 
 export function SettingsPage() {
   const { t, language, setLanguage } = useI18n();

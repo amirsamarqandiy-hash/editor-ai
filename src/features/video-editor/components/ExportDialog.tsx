@@ -1,5 +1,7 @@
 import { Button, Modal, Notice, Select } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
+import type { ExportController } from "../export/useExport";
+import { formatBytes } from "../media/validateFile";
 import { outputSize } from "../exportSize";
 import { formatTime } from "../timeline/timelineMath";
 import { FPS_OPTIONS, RATIOS, RESOLUTIONS, type ExportSettings, type Fps, type Ratio, type Resolution } from "../types";
@@ -12,15 +14,19 @@ type ExportDialogProps = {
   ratio: Ratio;
   onRatioChange: (ratio: Ratio) => void;
   total: number;
+  exporter: ExportController;
+  onStart: () => void;
 };
 
 /**
  * Eksport sozlamalari. Sozlamalar loyiha holatida saqlanadi.
- * Haqiqiy render (MP4 fayl yaratish) 6-bosqichda FFmpeg orqali ulanadi — hozir tugma faol emas.
+ * MP4 shu kompyuterdagi FFmpeg bilan yasaladi; progress haqiqiy.
  */
-export function ExportDialog({ open, onClose, settings, onChange, ratio, onRatioChange, total }: ExportDialogProps) {
+export function ExportDialog({ open, onClose, settings, onChange, ratio, onRatioChange, total, exporter, onStart }: ExportDialogProps) {
   const { t } = useI18n();
   const size = outputSize(settings.resolution, ratio);
+  const { state, available, reset } = exporter;
+  const busy = state.status === "uploading" || state.status === "rendering";
 
   return (
     <Modal
@@ -35,9 +41,15 @@ export function ExportDialog({ open, onClose, settings, onChange, ratio, onRatio
           <Button variant="ghost" onClick={onClose}>
             {t("common.close")}
           </Button>
-          <Button variant="primary" icon="download" disabled title={t("export.notReady")}>
-            {t("export.start")}
-          </Button>
+          {busy ? (
+            <Button variant="danger" onClick={reset}>
+              {t("export.cancelRender")}
+            </Button>
+          ) : (
+            <Button variant="primary" icon="download" disabled={!available || total <= 0} onClick={onStart}>
+              {t("export.start")}
+            </Button>
+          )}
         </>
       }
     >
@@ -90,9 +102,27 @@ export function ExportDialog({ open, onClose, settings, onChange, ratio, onRatio
           </div>
         </dl>
 
-        <Notice tone="warning" title={t("export.notReadyTitle")}>
-          {t("export.notReady")}
-        </Notice>
+        {available === false && <Notice tone="warning" title={t("export.unavailableTitle")}>{t("export.error.ffmpeg")}</Notice>}
+        {total <= 0 && <Notice>{t("export.empty")}</Notice>}
+        {busy && (
+          <div className="ve-export__progress" role="status">
+            <p>
+              {state.status === "uploading"
+                ? t("export.uploading", { done: state.done, count: state.count })
+                : t("export.rendering", { percent: Math.floor(state.progress * 100) })}
+            </p>
+            <progress max={1} value={state.status === "rendering" ? state.progress : undefined} />
+          </div>
+        )}
+        {state.status === "error" && <Notice tone="danger">{t(state.errorKey)}</Notice>}
+        {state.status === "done" && (
+          <Notice tone="success" title={t("export.doneTitle")}>
+            <p>{t("export.doneText", { size: formatBytes(state.size) })}</p>
+            <a className="ds-btn ds-btn--primary ds-btn--sm" href={state.url} download="editora-video.mp4">
+              {t("export.download")}
+            </a>
+          </Notice>
+        )}
       </div>
     </Modal>
   );

@@ -3,7 +3,7 @@ import { EmptyState, Icon, IconButton, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
 import { findAt, formatTime, layoutTrack, type PlacedClip } from "../timeline/timelineMath";
-import type { MediaItem, Ratio, TimelineTracks } from "../types";
+import { AUDIO_TRACKS, type MediaItem, type Ratio, type SubtitleCue, type TimelineTracks } from "../types";
 
 type PreviewPlayerProps = {
   tracks: TimelineTracks;
@@ -14,6 +14,7 @@ type PreviewPlayerProps = {
   /** Timeline bo'sh bo'lsa, kutubxonada tanlangan fayl ko'rsatiladi. */
   sourceItem?: MediaItem;
   onOpenImport: () => void;
+  subtitles: SubtitleCue[];
 };
 
 /**
@@ -21,17 +22,19 @@ type PreviewPlayerProps = {
  * Bitta "soat" (vaqt) bor, video va audio elementlari unga moslashtiriladi.
  * Video hali yuklanmagan bo'lsa, soat kutib turadi — sakrab ketmaydi.
  */
-export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport }: PreviewPlayerProps) {
+export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles }: PreviewPlayerProps) {
   const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const audioRefs = useRef<(HTMLAudioElement | null)[]>([]);
   const playing = usePlaying(store);
   const time = usePlaybackTime(store);
 
   const videoLayout = useMemo(() => layoutTrack(tracks.video), [tracks.video]);
-  const audioLayout = useMemo(() => layoutTrack(tracks.audio), [tracks.audio]);
+  const audioLayouts = useMemo(() => AUDIO_TRACKS.map((track) => layoutTrack(tracks[track])), [tracks]);
   const hasTimeline = total > 0;
   const activeVideo = hasTimeline ? findAt(videoLayout, Math.min(time, total - 0.001)) : null;
+
+  const cue = subtitles.find((item) => time >= item.start && time < item.end && item.text.trim());
 
   /** Bitta media elementni berilgan vaqtga moslaydi. Qaysi klip o'ynayotganini qaytaradi. */
   const syncElement = useCallback(
@@ -63,9 +66,9 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
   const syncAll = useCallback(
     (at: number, isPlaying: boolean) => {
       syncElement(videoRef.current, videoLayout, at, isPlaying);
-      syncElement(audioRef.current, audioLayout, at, isPlaying);
+      audioLayouts.forEach((layout, index) => syncElement(audioRefs.current[index], layout, at, isPlaying));
     },
-    [audioLayout, syncElement, videoLayout],
+    [audioLayouts, syncElement, videoLayout],
   );
 
   // Ijro sikli: soat oldinga yuradi, elementlar moslanadi
@@ -101,11 +104,11 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
 
   // Yangi fayl yuklanganda kadrni qayta moslash
   useEffect(() => {
-    const els = [videoRef.current, audioRef.current].filter(Boolean) as HTMLMediaElement[];
+    const els = [videoRef.current, ...audioRefs.current].filter(Boolean) as HTMLMediaElement[];
     const resync = () => syncAll(store.getTime(), store.isPlaying());
     els.forEach((el) => el.addEventListener("loadeddata", resync));
     return () => els.forEach((el) => el.removeEventListener("loadeddata", resync));
-  }, [store, syncAll]);
+  }, [hasTimeline, store, syncAll]);
 
   // Timeline o'zgarib qisqarsa, vaqt chegaradan chiqmasin
   useEffect(() => {
@@ -161,8 +164,11 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
       <div className={screenClass} onClick={togglePlay}>
         <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden")} />
         {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
+        {cue && <span className="ve-screen__subtitle">{cue.text}</span>}
       </div>
-      <audio ref={audioRef} preload="auto" />
+      {AUDIO_TRACKS.map((track, index) => (
+        <audio key={track} ref={(el) => void (audioRefs.current[index] = el)} preload="auto" />
+      ))}
       <div className="ve-transport">
         <IconButton
           icon="chevronLeft"

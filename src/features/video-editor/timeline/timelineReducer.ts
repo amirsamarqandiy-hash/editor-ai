@@ -1,4 +1,4 @@
-import { MIN_CLIP_DURATION, type Clip, type TimelineTracks, type Track } from "../types";
+import { MIN_CLIP_DURATION, TRACKS, type Clip, type TimelineTracks, type Track } from "../types";
 import { clamp } from "./timelineMath";
 
 /*
@@ -28,14 +28,14 @@ export type TimelineAction =
   | { type: "undo" }
   | { type: "redo" };
 
-export const EMPTY_TRACKS: TimelineTracks = { video: [], audio: [] };
+export const EMPTY_TRACKS: TimelineTracks = { video: [], audio1: [], audio2: [], audio3: [] };
 
 export function initialHistory(): TimelineHistory {
   return { past: [], present: EMPTY_TRACKS, future: [] };
 }
 
 export function findClip(tracks: TimelineTracks, clipId: string): { track: Track; index: number; clip: Clip } | null {
-  for (const track of ["video", "audio"] as const) {
+  for (const track of TRACKS) {
     const index = tracks[track].findIndex((clip) => clip.id === clipId);
     if (index >= 0) return { track, index, clip: tracks[track][index] };
   }
@@ -61,10 +61,12 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
       return updateTrack(tracks, found.track, tracks[found.track].filter((c) => c.id !== action.clipId));
     }
     case "removeMedia": {
-      const video = tracks.video.filter((c) => c.mediaId !== action.mediaId);
-      const audio = tracks.audio.filter((c) => c.mediaId !== action.mediaId);
-      if (video.length === tracks.video.length && audio.length === tracks.audio.length) return tracks;
-      return { video, audio };
+      let next = tracks;
+      for (const track of TRACKS) {
+        const list = tracks[track].filter((c) => c.mediaId !== action.mediaId);
+        if (list.length !== tracks[track].length) next = updateTrack(next, track, list);
+      }
+      return next;
     }
     case "move": {
       const found = findClip(tracks, action.clipId);

@@ -8,13 +8,15 @@ import { ExportDialog } from "./components/ExportDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { MediaLibrary } from "./components/MediaLibrary";
 import { PreviewPlayer } from "./components/PreviewPlayer";
+import { SubtitlePanel } from "./components/SubtitlePanel";
 import { Timeline } from "./components/Timeline";
+import { useExport } from "./export/useExport";
 import { AUDIO_ACCEPT, VIDEO_ACCEPT } from "./media/validateFile";
 import { useMediaLibrary } from "./media/useMediaLibrary";
 import { createPlaybackStore } from "./timeline/playbackStore";
 import { totalDuration } from "./timeline/timelineMath";
 import { findClip, initialHistory, timelineReducer } from "./timeline/timelineReducer";
-import { RATIOS, type ExportSettings, type MediaItem, type Ratio, type Track } from "./types";
+import { AUDIO_TRACKS, RATIOS, type AudioTrack, type ExportSettings, type MediaItem, type Ratio, type SubtitleCue, type Track } from "./types";
 import "./video-editor.css";
 
 /*
@@ -32,6 +34,10 @@ export function VideoEditorPage() {
   const [history, dispatch] = useReducer(timelineReducer, undefined, initialHistory);
   const [store] = useState(createPlaybackStore);
   const tracks = history.present;
+  const exporter = useExport();
+  const [subtitlesOn, setSubtitlesOn] = useState(false);
+  const [cues, setCues] = useState<SubtitleCue[]>([]);
+  const activeCues = subtitlesOn ? cues : [];
 
   const [projectName, setProjectName] = useState("");
   const [ratio, setRatio] = useState<Ratio>("16:9");
@@ -47,7 +53,7 @@ export function VideoEditorPage() {
 
   const videoInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
-  const audioToTimeline = useRef(false);
+  const audioTarget = useRef<AudioTrack>("audio1");
   const dragDepth = useRef(0);
 
   const mediaById = useMemo(() => new Map(library.media.map((item) => [item.id, item])), [library.media]);
@@ -59,12 +65,12 @@ export function VideoEditorPage() {
   const activeClipId = selectedClipExists ? selectedClipId : null;
 
   // ---------- Timeline'ga qo'shish ----------
-  const addToTimeline = useCallback((item: MediaItem, beforeClipId?: string) => {
+  const addToTimeline = useCallback((item: MediaItem, track: Track, beforeClipId?: string) => {
     if (item.status !== "ready") return;
     const clipId = crypto.randomUUID();
     dispatch({
       type: "add",
-      track: item.kind,
+      track,
       beforeClipId,
       clip: { id: clipId, mediaId: item.id, inPoint: 0, outPoint: item.duration, volume: 1 },
     });
@@ -73,23 +79,37 @@ export function VideoEditorPage() {
 
   function onDropMedia(mediaId: string, track: Track, beforeClipId?: string) {
     const item = mediaById.get(mediaId);
-    if (item && item.kind === track) addToTimeline(item, beforeClipId);
+    // Audio yo'lagiga video ham tashlash mumkin: faqat ovozi ishlatiladi
+    if (item && (track !== "video" || item.kind === "video")) addToTimeline(item, track, beforeClipId);
+  }
+
+  /** Kutubxonadagi + tugmasi: audio birinchi bo'sh yo'lakka tushadi. */
+  function addFromLibrary(item: MediaItem) {
+    addToTimeline(item, item.kind === "video" ? "video" : (AUDIO_TRACKS.find((track) => tracks[track].length === 0) ?? "audio1"));
+  }
+
+  /** Yuklangan video tekshiruvdan o'tishi bilan timeline'ga o'zi tushadi. */
+  function importMedia(files: FileList | File[]) {
+    library.importFiles(files, {
+      onReady: (item) => {
+        if (item.kind === "video") addToTimeline(item, "video");
+      },
+    });
   }
 
   // ---------- Fayl tanlash ----------
   function pickVideo() {
     videoInputRef.current?.click();
   }
-  function pickAudio(toTimeline = false) {
-    audioToTimeline.current = toTimeline;
+  function pickAudio(track: AudioTrack) {
+    audioTarget.current = track;
     audioInputRef.current?.click();
   }
 
   function importFromPicker(files: FileList | null, only: "video" | "audio") {
     if (!files) return;
-    const toTimeline = only === "audio" && audioToTimeline.current;
-    audioToTimeline.current = false;
-    library.importFiles(files, { only, onReady: toTimeline ? (item) => addToTimeline(item) : undefined });
+    const track: Track = only === "audio" ? audioTarget.current : "video";
+    library.importFiles(files, { only, onReady: (item) => addToTimeline(item, track) });
   }
 
   // ---------- Fayl o'chirish ----------
@@ -129,7 +149,7 @@ export function VideoEditorPage() {
     event.preventDefault();
     dragDepth.current = 0;
     setFileDragOver(false);
-    library.importFiles(event.dataTransfer.files);
+    importMedia(event.dataTransfer.files);
   }
 
   // ---------- Klaviatura ----------
@@ -178,16 +198,18 @@ export function VideoEditorPage() {
       media={library.media}
       selectedId={sourceItem?.id ?? ""}
       onSelect={(item) => setSelectedMediaId(item.id)}
-      onAddToTimeline={(item) => addToTimeline(item)}
+      onAddToTimeline={addFromLibrary}
       onRemove={requestRemove}
       onOpenImport={() => setImportOpen(true)}
       onPickVideo={pickVideo}
-      onPickAudio={() => pickAudio()}
+      tracks={tracks}
+      onPickAudio={pickAudio}
+      onRemoveClip={(clipId) => dispatch({ type: "remove", clipId })}
     />
   );
 
   const preview = (
-    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} />
+    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} />
   );
 
   const timeline = (
@@ -202,9 +224,10 @@ export function VideoEditorPage() {
       onSelectClip={setSelectedClipId}
       dispatch={dispatch}
       onDropMedia={onDropMedia}
-      onPickAudioToTimeline={() => pickAudio(true)}
+      onPickAudioToTimeline={pickAudio}
       canUndo={history.past.length > 0}
       canRedo={history.future.length > 0}
+      subtitles={subtitlesOn ? cues : undefined}
     />
   );
 
@@ -212,9 +235,11 @@ export function VideoEditorPage() {
     <ClipInspector tracks={tracks} selectedClipId={activeClipId} mediaById={mediaById} store={store} dispatch={dispatch} onDeselect={() => setSelectedClipId(null)} />
   );
 
+  const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} />;
+
   const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles"; count?: number }> = [
     { id: "media", label: t("editor.tab.media"), icon: "folder", count: library.media.length },
-    { id: "timeline", label: t("editor.tab.timeline"), icon: "film", count: tracks.video.length + tracks.audio.length },
+    { id: "timeline", label: t("editor.tab.timeline"), icon: "film", count: Object.values(tracks).reduce((sum, clips) => sum + clips.length, 0) },
     { id: "ai", label: t("editor.tab.ai"), icon: "sparkles" },
   ];
 
@@ -287,6 +312,7 @@ export function VideoEditorPage() {
               <>
                 {timeline}
                 {inspector}
+                {subtitlePanel}
               </>
             )}
             {mobileTab === "ai" && <AiPanel />}
@@ -301,6 +327,7 @@ export function VideoEditorPage() {
           </div>
           <div className="ve-col ve-col--right">
             {inspector}
+            {subtitlePanel}
             <AiPanel />
           </div>
         </div>
@@ -316,9 +343,8 @@ export function VideoEditorPage() {
       <ImportDialog
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onFiles={(files) => library.importFiles(files)}
+        onFiles={importMedia}
         onPickVideo={pickVideo}
-        onPickAudio={() => pickAudio()}
       />
 
       <ExportDialog
@@ -329,6 +355,11 @@ export function VideoEditorPage() {
         ratio={ratio}
         onRatioChange={setRatio}
         total={total}
+        exporter={exporter}
+        onStart={() => {
+          store.setPlaying(false);
+          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues });
+        }}
       />
 
       <Modal

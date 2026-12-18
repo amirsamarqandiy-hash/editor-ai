@@ -2,7 +2,7 @@ import { Badge, Button, EmptyState, Icon, IconButton, Spinner, cx } from "../../
 import { useI18n } from "../../../i18n/i18n-context";
 import { formatBytes } from "../media/validateFile";
 import { formatTime } from "../timeline/timelineMath";
-import type { MediaItem } from "../types";
+import { AUDIO_TRACKS, type AudioTrack, type MediaItem, type TimelineTracks } from "../types";
 
 type MediaLibraryProps = {
   media: MediaItem[];
@@ -12,14 +12,19 @@ type MediaLibraryProps = {
   onRemove: (item: MediaItem) => void;
   onOpenImport: () => void;
   onPickVideo: () => void;
-  onPickAudio: () => void;
+  tracks: TimelineTracks;
+  onPickAudio: (track: AudioTrack) => void;
+  onRemoveClip: (clipId: string) => void;
 };
 
 /** Media kutubxonasi: yuklangan video va audio fayllar ro'yxati, holati va amallari. */
-export function MediaLibrary({ media, selectedId, onSelect, onAddToTimeline, onRemove, onOpenImport, onPickVideo, onPickAudio }: MediaLibraryProps) {
+export function MediaLibrary({ media, selectedId, onSelect, onAddToTimeline, onRemove, onOpenImport, onPickVideo, tracks, onPickAudio, onRemoveClip }: MediaLibraryProps) {
   const { t } = useI18n();
   const videos = media.filter((item) => item.kind === "video");
-  const audios = media.filter((item) => item.kind === "audio");
+  // Yo'laklarda ishlatilmagan audio fayllar alohida ro'yxatda qoladi
+  const used = new Set(AUDIO_TRACKS.flatMap((track) => tracks[track].map((clip) => clip.mediaId)));
+  const spare = media.filter((item) => item.kind === "audio" && !used.has(item.id));
+  const audioCount = AUDIO_TRACKS.reduce((sum, track) => sum + tracks[track].length, 0) + spare.length;
 
   function renderItem(item: MediaItem, index: number) {
     const ready = item.status === "ready";
@@ -113,32 +118,32 @@ export function MediaLibrary({ media, selectedId, onSelect, onAddToTimeline, onR
 
       <p className="ve-section-label">
         <span>{t("media.audio")}</span>
-        <Badge>{audios.length}</Badge>
+        <Badge>{audioCount}</Badge>
       </p>
-      {audios.length === 0 ? (
-        <EmptyState
-          compact
-          icon="music"
-          title={t("media.noAudio")}
-          description={t("media.addAudioHint")}
-          action={
-            <Button size="sm" icon="music" onClick={onPickAudio}>
-              {t("media.addAudio")}
-            </Button>
-          }
-        />
-      ) : (
-        <div className="ve-media__list">{audios.map(renderItem)}</div>
-      )}
-
-      <div className="ve-media__import">
-        <Button icon="upload" fullWidth onClick={onPickVideo}>
-          {t("media.uploadVideos")}
-        </Button>
-        <Button icon="music" fullWidth onClick={onPickAudio}>
-          {t("media.addAudio")}
-        </Button>
+      <div className="ve-lanes">
+        {AUDIO_TRACKS.map((track, index) => (
+          <div key={track} className="ve-lane">
+            <div className="ve-lane__head">
+              <IconButton icon="plus" size="sm" variant="primary" label={t("timeline.addAudioTo", { n: index + 1 })} onClick={() => onPickAudio(track)} />
+              <span>{`${t("timeline.audio")} ${index + 1}`}</span>
+            </div>
+            {tracks[track].map((clip) => {
+              const name = media.find((item) => item.id === clip.mediaId)?.name ?? "";
+              return (
+                <div key={clip.id} className="ve-lane__clip">
+                  <Icon name="music" size={14} />
+                  <span className="ve-ellipsis" title={name}>
+                    {name}
+                  </span>
+                  <span className="ve-muted">{formatTime(clip.outPoint - clip.inPoint, false)}</span>
+                  <IconButton icon="trash" size="sm" label={t("timeline.removeAudio", { name })} onClick={() => onRemoveClip(clip.id)} />
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
+      {spare.length > 0 && <div className="ve-media__list">{spare.map(renderItem)}</div>}
     </section>
   );
 }

@@ -92,7 +92,7 @@ async function captureThumbnail(video: HTMLVideoElement, duration: number, signa
 
 export async function probeMedia(url: string, kind: MediaKind, signal: AbortSignal): Promise<ProbeResult> {
   const el = kind === "video" ? document.createElement("video") : document.createElement("audio");
-  el.preload = "metadata";
+  el.preload = kind === "video" ? "metadata" : "auto";
   el.muted = true;
   if (el instanceof HTMLVideoElement) el.playsInline = true;
 
@@ -112,6 +112,12 @@ export async function probeMedia(url: string, kind: MediaKind, signal: AbortSign
       // (u faqat bir marta keladi va oldinroq o'tib ketgan bo'lishi mumkin).
       const thumbnail = await captureThumbnail(el, duration, combined);
       return { duration, width: el.videoWidth, height: el.videoHeight, thumbnail };
+    }
+    // Audio sifatida tanlangan videoda ovoz borligini tekshirish (brauzer buni qo'llasa)
+    const capture = (el as HTMLMediaElement & { captureStream?: () => MediaStream }).captureStream;
+    if (capture) {
+      if (el.readyState < 2) await waitFor(el, "loadeddata", combined);
+      if (capture.call(el).getAudioTracks().length === 0) throw new ProbeError("import.error.noAudioTrack");
     }
     return { duration };
   } catch (error) {

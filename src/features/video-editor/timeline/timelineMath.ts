@@ -23,7 +23,7 @@ export function trackDuration(clips: Clip[]): number {
 }
 
 export function totalDuration(tracks: TimelineTracks): number {
-  return Math.max(trackDuration(tracks.video), trackDuration(tracks.audio));
+  return Math.max(...Object.values(tracks).map(trackDuration));
 }
 
 /** `t` vaqtida qaysi klip turganini topadi. */

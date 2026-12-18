@@ -15,7 +15,7 @@ export const SIZE_LIMITS: Record<MediaKind, number> = {
 };
 
 export const VIDEO_ACCEPT = ["video/*", ...VIDEO_EXTENSIONS.map((ext) => `.${ext}`)].join(",");
-export const AUDIO_ACCEPT = ["audio/*", ...AUDIO_EXTENSIONS.map((ext) => `.${ext}`)].join(",");
+export const AUDIO_ACCEPT = ["audio/*", ...AUDIO_EXTENSIONS.map((ext) => `.${ext}`), VIDEO_ACCEPT].join(",");
 
 export type ValidationResult =
   | { ok: true; kind: MediaKind }
@@ -37,12 +37,15 @@ function detectKind(file: File): MediaKind | null {
 
 /** `only` berilsa, faqat shu turdagi fayl qabul qilinadi (masalan, "Audio qo'shish" tugmasi). */
 export function validateFile(file: File, only?: MediaKind): ValidationResult {
-  const kind = detectKind(file);
+  const detected = detectKind(file);
+  // "Audio" uchun video ham tanlash mumkin: undan faqat ovozi olinadi
+  const kind = only === "audio" && detected === "video" ? "audio" : detected;
   if (!kind) return { ok: false, errorKey: "import.error.format" };
   if (only && kind !== only) return { ok: false, errorKey: only === "audio" ? "import.error.audioOnly" : "import.error.videoOnly" };
   if (file.size === 0) return { ok: false, errorKey: "import.error.empty" };
-  if (file.size > SIZE_LIMITS[kind]) {
-    return { ok: false, errorKey: "import.error.size", vars: { limit: formatBytes(SIZE_LIMITS[kind]) } };
+  const limit = SIZE_LIMITS[detected ?? kind];
+  if (file.size > limit) {
+    return { ok: false, errorKey: "import.error.size", vars: { limit: formatBytes(limit) } };
   }
   return { ok: true, kind };
 }

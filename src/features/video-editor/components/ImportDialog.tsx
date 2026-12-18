@@ -8,11 +8,10 @@ type ImportDialogProps = {
   onClose: () => void;
   onFiles: (files: FileList) => void;
   onPickVideo: () => void;
-  onPickAudio: () => void;
 };
 
 /** Fayl qo'shish oynasi: sudrab tashlash maydoni, tanlash tugmalari, formatlar va hajm cheklovlari. */
-export function ImportDialog({ open, onClose, onFiles, onPickVideo, onPickAudio }: ImportDialogProps) {
+export function ImportDialog({ open, onClose, onFiles, onPickVideo }: ImportDialogProps) {
   const { t } = useI18n();
   const [over, setOver] = useState(false);
 
@@ -51,15 +50,6 @@ export function ImportDialog({ open, onClose, onFiles, onPickVideo, onPickAudio 
             }}
           >
             {t("media.uploadVideos")}
-          </Button>
-          <Button
-            icon="music"
-            onClick={() => {
-              onPickAudio();
-              onClose();
-            }}
-          >
-            {t("media.addAudio")}
           </Button>
         </div>
       </div>

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { Badge, Button, Icon, IconButton, cx } from "../../../design-system";
+import { Badge, Icon, IconButton, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
 import { clamp, clipDuration, formatTime, layoutTrack, rulerStep } from "../timeline/timelineMath";
 import type { TimelineAction } from "../timeline/timelineReducer";
-import { MIN_CLIP_DURATION, type Clip, type MediaItem, type TimelineTracks, type Track } from "../types";
+import { AUDIO_TRACKS, MIN_CLIP_DURATION, TRACKS, type AudioTrack, type Clip, type MediaItem, type SubtitleCue, type TimelineTracks, type Track } from "../types";
 
 const MEDIA_DRAG_TYPE = "application/x-editora-media";
 const CLIP_DRAG_TYPE = "application/x-editora-clip";
@@ -22,9 +22,11 @@ type TimelineProps = {
   onSelectClip: (clipId: string | null) => void;
   dispatch: (action: TimelineAction) => void;
   onDropMedia: (mediaId: string, track: Track, beforeClipId?: string) => void;
-  onPickAudioToTimeline: () => void;
+  onPickAudioToTimeline: (track: AudioTrack) => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Subtitr yoqilgan bo'lsa beriladi. */
+  subtitles?: SubtitleCue[];
 };
 
 type TrimDrag = {
@@ -66,6 +68,7 @@ export function Timeline({
   onPickAudioToTimeline,
   canUndo,
   canRedo,
+  subtitles,
 }: TimelineProps) {
   const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -77,7 +80,7 @@ export function Timeline({
   const viewTracks = useMemo<TimelineTracks>(() => {
     if (!trim) return tracks;
     const patchClip = (clip: Clip) => (clip.id === trim.clipId ? { ...clip, inPoint: trim.inPoint, outPoint: trim.outPoint } : clip);
-    return { video: tracks.video.map(patchClip), audio: tracks.audio.map(patchClip) };
+    return Object.fromEntries(TRACKS.map((track) => [track, tracks[track].map(patchClip)])) as TimelineTracks;
   }, [tracks, trim]);
 
   const contentDuration = Math.max(total, 10);
@@ -157,21 +160,22 @@ export function Timeline({
 
   function renderTrack(track: Track) {
     const placed = layoutTrack(viewTracks[track]);
+    const kind = track === "video" ? "video" : "audio";
+    const number = track === "video" ? 0 : AUDIO_TRACKS.indexOf(track) + 1;
     return (
-      <div className={cx("ve-tl-track", `ve-tl-track--${track}`)}>
-        <div className="ve-tl-track__label">
-          <Icon name={track === "video" ? "film" : "music"} size={16} />
-          <span>{t(track === "video" ? "timeline.video" : "timeline.audio")}</span>
+      <div key={track} className={cx("ve-tl-track", `ve-tl-track--${kind}`)}>
+        <div className="ve-tl-track__label" onClick={(event) => event.stopPropagation()}>
+          {track === "video" ? (
+            <Icon name="film" size={16} />
+          ) : (
+            <IconButton icon="plus" size="sm" variant="primary" label={t("timeline.addAudioTo", { n: number })} onClick={() => onPickAudioToTimeline(track)} />
+          )}
+          <span>{track === "video" ? t("timeline.video") : `${t("timeline.audio")} ${number}`}</span>
         </div>
         <div className="ve-tl-track__lane" onDragOver={(event) => event.preventDefault()} onDrop={(event) => onTrackDrop(event, track)}>
           {placed.length === 0 && (
             <div className="ve-tl-track__empty">
               <span>{t(track === "video" ? "timeline.dropVideo" : "timeline.dropAudio")}</span>
-              {track === "audio" && (
-                <Button size="sm" icon="music" onClick={onPickAudioToTimeline}>
-                  {t("media.addAudio")}
-                </Button>
-              )}
             </div>
           )}
           {placed.map(({ clip, start }) => {
@@ -182,7 +186,7 @@ export function Timeline({
             return (
               <div
                 key={clip.id}
-                className={cx("ve-tl-clip", `ve-tl-clip--${track}`, selected && "is-selected", trim?.clipId === clip.id && "is-trimming")}
+                className={cx("ve-tl-clip", `ve-tl-clip--${kind}`, selected && "is-selected", trim?.clipId === clip.id && "is-trimming")}
                 style={{
                   left: start * zoom,
                   width: clipWidth,
@@ -222,6 +226,22 @@ export function Timeline({
                   <span className="ve-tl-clip__name">{media?.name}</span>
                   <span className="ve-tl-clip__dur">{formatTime(duration)}</span>
                 </span>
+                {track !== "video" && clipWidth >= 56 && (
+                  <button
+                    type="button"
+                    className="ve-tl-clip__delete"
+                    aria-label={t("timeline.removeAudio", { name: media?.name ?? "" })}
+                    title={t("timeline.removeAudio", { name: media?.name ?? "" })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelectClip(null);
+                      dispatch({ type: "remove", clipId: clip.id });
+                    }}
+                    onKeyDown={(event) => event.stopPropagation()}
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                )}
                 <span
                   className="ve-tl-clip__handle ve-tl-clip__handle--out"
                   onPointerDown={(event) => onTrimStart(event, clip, "out")}
@@ -243,7 +263,7 @@ export function Timeline({
       <div className="ve-panel__head ve-timeline__head">
         <div>
           <h2 className="ve-panel__title">{t("timeline.title")}</h2>
-          <p className="ve-panel__sub">{t("timeline.count", { v: tracks.video.length, a: tracks.audio.length })}</p>
+          <p className="ve-panel__sub">{t("timeline.count", { v: tracks.video.length, a: AUDIO_TRACKS.reduce((sum, track) => sum + tracks[track].length, 0) })}</p>
         </div>
         <div className="ve-timeline__tools">
           <IconButton icon="undo" label={t("timeline.undo")} size="sm" disabled={!canUndo} onClick={() => dispatch({ type: "undo" })} />
@@ -285,7 +305,31 @@ export function Timeline({
             </div>
           </div>
           {renderTrack("video")}
-          {renderTrack("audio")}
+          {AUDIO_TRACKS.map(renderTrack)}
+          {subtitles && (
+            <div className="ve-tl-track ve-tl-track--subs">
+              <div className="ve-tl-track__label">
+                <span>{t("timeline.subtitles")}</span>
+              </div>
+              <div className="ve-tl-track__lane">
+                {subtitles.map((cue) => (
+                  <button
+                    key={cue.id}
+                    type="button"
+                    className="ve-tl-cue"
+                    style={{ left: cue.start * zoom, width: Math.max((cue.end - cue.start) * zoom, 6) }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      store.setPlaying(false);
+                      store.setTime(Math.min(cue.start, total));
+                    }}
+                  >
+                    {cue.text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <Playhead store={store} zoom={zoom} scrollRef={scrollRef} visible={total > 0} />
         </div>
       </div>

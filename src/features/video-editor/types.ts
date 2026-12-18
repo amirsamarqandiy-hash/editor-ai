@@ -25,7 +25,10 @@ export type MediaItem = {
   thumbnail?: string;
 };
 
-export type Track = "video" | "audio";
+export const AUDIO_TRACKS = ["audio1", "audio2", "audio3"] as const;
+export type AudioTrack = (typeof AUDIO_TRACKS)[number];
+export type Track = "video" | AudioTrack;
+export const TRACKS: readonly Track[] = ["video", ...AUDIO_TRACKS];
 
 /**
  * Timeline'dagi klip. Kliplar har bir yo'lakda ketma-ket, bo'shliqsiz joylashadi.
@@ -59,3 +62,6 @@ export type ExportSettings = {
 
 /** Klipning eng qisqa uzunligi (soniya). */
 export const MIN_CLIP_DURATION = 0.2;
+
+/** Bitta subtitr qatori (vaqt — timeline bo'yicha, soniyada). */
+export type SubtitleCue = { id: string; start: number; end: number; text: string };
