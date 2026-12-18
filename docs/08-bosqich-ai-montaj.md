@@ -2,7 +2,7 @@
 
 Sana: 2026-12-18
 Git branch: `bosqich-8/ai-montaj`
-Holat: tugadi (commit qilinmagan), 9-bosqich uchun ruxsat kutilmoqda.
+Holat: tugadi, commit qilingan (f1a9d5c).
 
 ## 1. Bosqich
 8-bosqich: foydalanuvchi musiqa tashlab "videoni musiqaga mos qilib edit qil" deb yozadi va timeline'da haqiqiy montaj paydo bo'ladi.

@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { TranslationKey } from "../../../i18n/uz";
+import type { ImageAsset, MotionSettings, RenderSettings } from "../types";
+
+/*
+ * Haqiqiy 3D render: sozlamalar va rasmlar shu kompyuterdagi lokal xizmatga beriladi, u Blender'ni ishga tushiradi.
+ * Progress Blender'ning o'zidan olinadi (tayyor kadrlar soni) — soxta foiz yo'q.
+ */
+
+export type RenderState =
+  | { status: "idle" }
+  | { status: "uploading" }
+  | { status: "preparing" }
+  | { status: "rendering"; frame: number; total: number; rate: number | null }
+  | { status: "done"; url: string; size: number }
+  | { status: "error"; errorKey: TranslationKey };
+
+export type RenderRequest = {
+  motion: MotionSettings;
+  settings: RenderSettings;
+  logo?: ImageAsset;
+  product?: ImageAsset;
+};
+
+const API = "/api/render";
+const HEADERS = { "x-editora": "1" };
+const IMAGE_SIDE = 1024;
+
+const ERRORS: Record<string, TranslationKey> = {
+  "blender-missing": "motion.render.error.blender",
+  busy: "motion.render.error.busy",
+  "product-required": "motion.render.error.product",
+  "bad-image": "motion.render.error.image",
+  "too-large": "motion.render.error.image",
+  timeout: "motion.render.error.timeout",
+  "bad-params": "motion.render.error.params",
+  "bad-request": "motion.render.error.params",
+};
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(API + path, init);
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "blender-failed");
+  return data;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Rasmni PNG ga aylantiradi (SVG ham, katta rasm ham): server faqat PNG/JPEG/WEBP oladi. */
+function toPng(asset: ImageAsset): Promise<Blob> {
+  const scale = Math.min(1, IMAGE_SIDE / Math.max(asset.width, asset.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(asset.width * scale));
+  canvas.height = Math.max(1, Math.round(asset.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) return Promise.reject(new Error("bad-image"));
+  context.drawImage(asset.image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("bad-image"))), "image/png"));
+}
+
+export function useBlenderRender() {
+  const [state, setState] = useState<RenderState>({ status: "idle" });
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  const jobId = useRef<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    request<{ blender: boolean }>("/status", {})
+      .then((data) => alive && setAvailable(data.blender))
+      .catch(() => alive && setAvailable(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const release = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    if (jobId.current) fetch(`${API}/jobs/${jobId.current}`, { method: "DELETE", headers: HEADERS }).catch(() => undefined);
+    jobId.current = null;
+  }, []);
+
+  useEffect(() => release, [release]);
+
+  const reset = useCallback(() => {
+    release();
+    setState({ status: "idle" });
+  }, [release]);
+
+  const start = useCallback(
+    async ({ motion, settings, logo, product }: RenderRequest) => {
+      release();
+      const abort = new AbortController();
+      controller.current = abort;
+      const { signal } = abort;
+      try {
+        setState({ status: "uploading" });
+        const json = { ...HEADERS, "content-type": "application/json" };
+        const { id } = await request<{ id: string }>("/jobs", { method: "POST", headers: json, body: JSON.stringify({}), signal });
+        jobId.current = id;
+
+        const uses = motion.template === "product-spin" ? { logo, product } : { logo };
+        for (const [slot, asset] of Object.entries(uses)) {
+          if (!asset) continue;
+          await request(`/jobs/${id}/images/${slot}`, { method: "PUT", headers: HEADERS, body: await toPng(asset), signal });
+        }
+
+        await request(`/jobs/${id}/start`, {
+          method: "POST",
+          headers: json,
+          signal,
+          body: JSON.stringify({
+            template: motion.template,
+            camera: motion.camera,
+            headline: motion.headline,
+            subtitle: motion.subtitle,
+            colors: motion.colors,
+            material: motion.material,
+            duration: Math.min(15, Math.max(1, Math.round(motion.duration))),
+            ratio: motion.ratio,
+            resolution: settings.resolution,
+            fps: settings.fps,
+          }),
+        });
+        setState({ status: "preparing" });
+
+        for (;;) {
+          await wait(1500);
+          if (signal.aborted) return;
+          const job = await request<{ state: string; frame: number; total: number; rate: number | null; error?: string; size?: number }>(`/jobs/${id}`, { signal });
+          if (job.state === "done") {
+            setState({ status: "done", url: `${API}/jobs/${id}/result`, size: job.size ?? 0 });
+            return;
+          }
+          if (job.state !== "rendering") throw new Error(job.error ?? "blender-failed");
+          setState(job.frame > 0 ? { status: "rendering", frame: job.frame, total: job.total, rate: job.rate } : { status: "preparing" });
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        const code = error instanceof Error ? error.message : "";
+        setState({ status: "error", errorKey: ERRORS[code] ?? "motion.render.error.failed" });
+      }
+    },
+    [release],
+  );
+
+  return { state, available, start, reset };
+}
+
+export type BlenderRenderController = ReturnType<typeof useBlenderRender>;

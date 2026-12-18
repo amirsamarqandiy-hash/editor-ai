@@ -32,7 +32,7 @@ const args = [
   "--python-exit-code",
   "1",
   "--python",
-  join(here, "render_logo.py"),
+  join(here, "render_scene.py"),
   "--",
   params,
   output,

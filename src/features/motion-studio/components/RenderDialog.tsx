@@ -1,6 +1,7 @@
 import { Button, Modal, Notice, Select } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
-import { outputSize } from "../../video-editor/exportSize";
+import { formatBytes } from "../../video-editor/media/validateFile";
+import type { BlenderRenderController } from "../render/useBlenderRender";
 import { RENDER_FPS, RENDER_RESOLUTIONS, type MotionSettings, type RenderFps, type RenderQuality, type RenderResolution, type RenderSettings } from "../types";
 
 type Props = {
@@ -9,16 +10,36 @@ type Props = {
   motion: MotionSettings;
   settings: RenderSettings;
   onChange: (settings: RenderSettings) => void;
+  renderer: BlenderRenderController;
+  /** Tanlangan shablon uchun mahsulot rasmi kerak, lekin yuklanmagan. */
+  missingProduct: boolean;
+  onStart: () => void;
 };
 
+const SHORT_SIDE = { "360p": 360, "720p": 720, "1080p": 1080, "2160p": 2160 } as const;
+
+/** Chiqish o'lchami: Blender skripti bilan bir xil hisob (qisqa tomon + nisbat). */
+function sizeOf(resolution: keyof typeof SHORT_SIDE, ratio: MotionSettings["ratio"]) {
+  const short = SHORT_SIDE[resolution];
+  if (ratio === "1:1") return { width: short, height: short };
+  const long = Math.round((short * 16) / 9 / 2) * 2;
+  return ratio === "16:9" ? { width: long, height: short } : { width: short, height: long };
+}
+
 /**
- * Render sozlamalari. Haqiqiy Blender render hali ulanmagan:
- * tugma o'chiq va sababi ochiq yozilgan. Soxta progress ko'rsatilmaydi.
+ * Render sozlamalari va haqiqiy Blender render (9-bosqich).
+ * Progress Blender'ning tayyor kadrlaridan olinadi; soxta foiz yo'q.
  */
-export function RenderDialog({ open, onClose, motion, settings, onChange }: Props) {
+export function RenderDialog({ open, onClose, motion, settings, onChange, renderer, missingProduct, onStart }: Props) {
   const { t } = useI18n();
-  const size = outputSize(settings.resolution, motion.ratio);
-  const frames = Math.round(motion.duration * settings.fps);
+  const size = sizeOf(settings.resolution, motion.ratio);
+  const frames = Math.round(motion.duration) * settings.fps;
+  const { state, available, reset } = renderer;
+  const busy = state.status === "uploading" || state.status === "preparing" || state.status === "rendering";
+  const noHeadline = !motion.headline.trim();
+  const blocked = available !== true || noHeadline || missingProduct || settings.quality === "final";
+  const eta =
+    state.status === "rendering" && state.rate !== null ? Math.max(1, Math.round((state.rate * (state.total - state.frame)) / 60)) : null;
 
   return (
     <Modal
@@ -32,9 +53,15 @@ export function RenderDialog({ open, onClose, motion, settings, onChange }: Prop
           <Button variant="ghost" onClick={onClose}>
             {t("common.close")}
           </Button>
-          <Button variant="primary" icon="cube" disabled>
-            {t("motion.render.start")}
-          </Button>
+          {busy ? (
+            <Button variant="danger" onClick={reset}>
+              {t("motion.render.cancel")}
+            </Button>
+          ) : (
+            <Button variant="primary" icon="cube" disabled={blocked} onClick={onStart}>
+              {t("motion.render.start")}
+            </Button>
+          )}
         </>
       }
     >
@@ -45,6 +72,7 @@ export function RenderDialog({ open, onClose, motion, settings, onChange }: Prop
             value={settings.resolution}
             onChange={(event) => onChange({ ...settings, resolution: event.target.value as RenderResolution })}
             options={RENDER_RESOLUTIONS.map((value) => ({ value, label: value === "2160p" ? "4K (2160p)" : value }))}
+            disabled={busy}
             hint={settings.resolution === "2160p" ? t("export.4kHint") : undefined}
           />
           <Select
@@ -83,9 +111,36 @@ export function RenderDialog({ open, onClose, motion, settings, onChange }: Prop
           </div>
         </dl>
 
-        <Notice tone="warning" title={t("motion.render.notReadyTitle")}>
-          {t("motion.render.notReady")}
-        </Notice>
+        {available === false && <Notice tone="warning">{t("motion.render.unavailable")}</Notice>}
+        {settings.quality === "final" && <Notice tone="warning">{t("motion.render.finalNotConnected")}</Notice>}
+        {noHeadline && <Notice>{t("motion.render.needHeadline")}</Notice>}
+        {missingProduct && <Notice>{t("motion.render.needProduct")}</Notice>}
+        {!busy && state.status === "idle" && (
+          <Notice tone="warning" title={t("motion.render.slowTitle")}>
+            {t("motion.render.slow")}
+          </Notice>
+        )}
+
+        {busy && (
+          <div className="ve-export__progress" role="status">
+            <p>
+              {state.status === "uploading" && t("motion.render.uploading")}
+              {state.status === "preparing" && t("motion.render.preparing")}
+              {state.status === "rendering" && t("motion.render.progress", { frame: state.frame, total: state.total, percent: Math.floor((state.frame / state.total) * 100) })}
+              {eta !== null && ` · ${t("motion.render.eta", { min: eta })}`}
+            </p>
+            <progress max={1} value={state.status === "rendering" ? state.frame / state.total : undefined} />
+          </div>
+        )}
+        {state.status === "error" && <Notice tone="danger">{t(state.errorKey)}</Notice>}
+        {state.status === "done" && (
+          <Notice tone="success" title={t("motion.render.doneTitle")}>
+            <p>{t("motion.render.doneText", { size: formatBytes(state.size) })}</p>
+            <a className="ds-btn ds-btn--primary ds-btn--sm" href={state.url} download="editora-3d.mp4">
+              {t("motion.render.download")}
+            </a>
+          </Notice>
+        )}
       </div>
     </Modal>
   );

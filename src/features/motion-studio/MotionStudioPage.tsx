@@ -8,6 +8,7 @@ import { useUnsavedWork } from "../projects/unsavedGuard";
 import { AiPanel } from "../video-editor/components/AiPanel";
 import { useImageAssets } from "./assets/useImageAssets";
 import { MotionPreview } from "./components/MotionPreview";
+import { useBlenderRender } from "./render/useBlenderRender";
 import { RenderDialog } from "./components/RenderDialog";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TemplatePicker } from "./components/TemplatePicker";
@@ -19,7 +20,7 @@ import "./motion-studio.css";
 
 /*
  * 3D Motion Studio sahifasi (4-bosqich: interfeys).
- * Ko'rinish brauzerda taxminiy chiziladi. Haqiqiy Blender render: sinov 5-bosqichda, ulanish 9-bosqichda.
+ * Ko'rinish brauzerda taxminiy chiziladi; "Render" tugmasi haqiqiy Blender renderni ishga tushiradi (9-bosqich).
  * Loyiha shu kompyuterdagi lokal serverga saqlanadi (7-bosqich). AI orqali yaratish 10-bosqichda.
  */
 
@@ -34,6 +35,7 @@ export function MotionStudioPage() {
   const [renderOpen, setRenderOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("templates");
   const images = useImageAssets();
+  const renderer = useBlenderRender();
 
   // ---------- Saqlash va ochish ----------
   const { setFile: setImageFile } = images;
@@ -55,7 +57,9 @@ export function MotionStudioPage() {
     assetsLoading: images.state.logo.loading || images.state.product.loading,
     onLoaded: onProjectLoaded,
   });
-  useUnsavedWork(project.hasUnsavedWork);
+  const rendering = renderer.state.status === "uploading" || renderer.state.status === "preparing" || renderer.state.status === "rendering";
+  // Render ketayotganda sahifadan chiqib ketilsa u to'xtaydi: shuning uchun ogohlantiramiz
+  useUnsavedWork(project.hasUnsavedWork || rendering);
   const saveRef = useRef(project.save);
   useEffect(() => {
     saveRef.current = project.save;
@@ -190,7 +194,16 @@ export function MotionStudioPage() {
         </div>
       )}
 
-      <RenderDialog open={renderOpen} onClose={() => setRenderOpen(false)} motion={settings} settings={renderSettings} onChange={setRenderSettings} />
+      <RenderDialog
+        open={renderOpen}
+        onClose={() => setRenderOpen(false)}
+        motion={settings}
+        settings={renderSettings}
+        onChange={setRenderSettings}
+        renderer={renderer}
+        missingProduct={settings.template === "product-spin" && !images.state.product.asset}
+        onStart={() => void renderer.start({ motion: settings, settings: renderSettings, logo: images.state.logo.asset, product: images.state.product.asset })}
+      />
     </div>
   );
 }

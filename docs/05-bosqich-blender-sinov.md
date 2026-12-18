@@ -17,7 +17,7 @@ Bu sinov ilova tugmasiga ulanmagan — buyruq qatoridan ishlaydi. Ilovaga ulash 
 4-bosqich hisobotida "ilova orqali" deb yozilgan edi; aslida ulash 9-bosqich ishi.
 
 ## 3. Yaratilgan fayllar
-- `tools/blender/render_logo.py`
+- `tools/blender/render_scene.py` (9-bosqichda `render_logo.py` dan qayta nomlandi)
 - `tools/blender/render.mjs`
 - `tools/blender/namuna-logo.json`
 - `docs/05-bosqich-blender-sinov.md`

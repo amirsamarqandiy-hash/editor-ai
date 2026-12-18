@@ -1,7 +1,7 @@
 /*
  * 3D Motion Studio ma'lumot turlari.
  * Bu bosqichda (4) faqat interfeys va brauzerdagi taxminiy ko'rinish bor.
- * Haqiqiy Blender render: sinov — 5-bosqich, ulanish — 9-bosqich.
+ * Haqiqiy Blender render: sinov — 5-bosqich, ilovaga ulanish — 9-bosqich.
  */
 
 export type TemplateId = "logo-reveal" | "product-spin" | "text-promo";
@@ -15,8 +15,8 @@ export const MATERIALS: Material[] = ["matte", "glossy", "metal"];
 export type CameraMove = "static" | "push" | "orbit";
 export const CAMERA_MOVES: CameraMove[] = ["static", "push", "orbit"];
 
-export type RenderResolution = "720p" | "1080p" | "2160p";
-export const RENDER_RESOLUTIONS: RenderResolution[] = ["720p", "1080p", "2160p"];
+export type RenderResolution = "360p" | "720p" | "1080p" | "2160p";
+export const RENDER_RESOLUTIONS: RenderResolution[] = ["360p", "720p", "1080p", "2160p"];
 
 export const RENDER_FPS = [24, 30, 60] as const;
 export type RenderFps = (typeof RENDER_FPS)[number];
