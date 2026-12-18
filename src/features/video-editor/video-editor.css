@@ -892,6 +892,31 @@
   color: var(--warning);
 }
 
+/* 8-bosqich: AI javobi (bir necha qatorli) va ish jarayoni */
+.ve-ai__system--ok {
+  white-space: pre-line;
+}
+
+.ve-ai__system--ok svg {
+  color: var(--accent-text);
+}
+
+.ve-ai__working {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-ai__working span {
+  flex: 1;
+  min-width: 0;
+}
+
 .ve-ai__composer {
   display: flex;
   align-items: flex-end;

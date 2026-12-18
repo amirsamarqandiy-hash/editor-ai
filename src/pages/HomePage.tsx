@@ -11,7 +11,7 @@ const STATUS: Array<{ key: TranslationKey; status: Status; stage?: number }> = [
   { key: "home.status.upload", status: "available" },
   { key: "home.status.timeline", status: "available" },
   { key: "home.status.projects", status: "available" },
-  { key: "home.status.ai", status: "planned", stage: 8 },
+  { key: "home.status.ai", status: "partial" },
   { key: "home.status.export", status: "available" },
   { key: "home.status.motionUi", status: "partial" },
   { key: "home.status.motion", status: "planned", stage: 9 },

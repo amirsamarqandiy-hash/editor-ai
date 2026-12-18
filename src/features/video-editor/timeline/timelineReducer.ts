@@ -27,6 +27,8 @@ export type TimelineAction =
   | { type: "volume"; clipId: string; volume: number }
   /** Saqlangan loyihani ochish: tarix tozalanadi. */
   | { type: "load"; tracks: TimelineTracks }
+  /** Butun timeline'ni almashtirish (AI montaj). Bitta amal sifatida tarixga yoziladi: Ctrl+Z bilan qaytariladi. */
+  | { type: "set"; tracks: TimelineTracks }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -122,6 +124,8 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
       list[found.index] = { ...found.clip, volume };
       return updateTrack(tracks, found.track, list);
     }
+    case "set":
+      return action.tracks;
     case "load":
     case "undo":
     case "redo":

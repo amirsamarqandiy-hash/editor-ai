@@ -5,7 +5,7 @@ import { useI18n } from "../../i18n/i18n-context";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { SaveButton, SaveStatus } from "../projects/SaveBar";
 import { useUnsavedWork } from "../projects/unsavedGuard";
-import { AiPanel } from "./components/AiPanel";
+import { EditorAiPanel } from "./components/EditorAiPanel";
 import { ClipInspector } from "./components/ClipInspector";
 import { ExportDialog } from "./components/ExportDialog";
 import { ImportDialog } from "./components/ImportDialog";
@@ -265,6 +265,8 @@ export function VideoEditorPage() {
     <ClipInspector tracks={tracks} selectedClipId={activeClipId} mediaById={mediaById} store={store} dispatch={dispatch} onDeselect={() => setSelectedClipId(null)} />
   );
 
+  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
+
   const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} />;
 
   const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles"; count?: number }> = [
@@ -372,7 +374,7 @@ export function VideoEditorPage() {
                 {subtitlePanel}
               </>
             )}
-            {mobileTab === "ai" && <AiPanel />}
+            {mobileTab === "ai" && aiPanel}
           </div>
         </div>
       ) : (
@@ -385,7 +387,7 @@ export function VideoEditorPage() {
           <div className="ve-col ve-col--right">
             {inspector}
             {subtitlePanel}
-            <AiPanel />
+            {aiPanel}
           </div>
         </div>
       )}

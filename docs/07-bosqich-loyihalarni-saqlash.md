@@ -2,7 +2,7 @@
 
 Sana: 2026-12-18
 Git branch: `bosqich-7/loyihalar`
-Holat: tugadi (commit qilinmagan), 8-bosqich uchun ruxsat kutilmoqda.
+Holat: tugadi, commit qilingan (63bd0fd).
 
 ## 1. Bosqich
 7-bosqich: backend va loyihalarni saqlash, qayta ochish, "Loyihalarim" sahifasi.
