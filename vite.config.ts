@@ -4,6 +4,7 @@ import { aiApi } from './server/aiApi.ts'
 import { exportApi } from './server/exportApi.ts'
 import { projectsApi } from './server/projectsApi.ts'
 import { renderApi } from './server/renderApi.ts'
+import { subtitleApi } from './server/subtitleApi.ts'
 
 /** Lokal xizmatlarni (FFmpeg eksport va loyihalarni saqlash) dev va preview serveriga ulaydi. */
 function localServices(): Plugin {
@@ -14,12 +15,14 @@ function localServices(): Plugin {
       server.middlewares.use('/api/projects', projectsApi)
       server.middlewares.use('/api/render', renderApi)
       server.middlewares.use('/api/ai', aiApi)
+      server.middlewares.use('/api/subtitles', subtitleApi)
     },
     configurePreviewServer: (server) => {
       server.middlewares.use('/api/export', exportApi)
       server.middlewares.use('/api/projects', projectsApi)
       server.middlewares.use('/api/render', renderApi)
       server.middlewares.use('/api/ai', aiApi)
+      server.middlewares.use('/api/subtitles', subtitleApi)
     },
   }
 }

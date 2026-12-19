@@ -23,6 +23,8 @@ import { createInterface } from "node:readline";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ApiError, checkOrigin, readJson, send } from "./common.ts";
+import { findTool } from "./exportApi.ts";
+import { makeSoundtrack } from "./soundtrack.ts";
 
 const ROOT = join(tmpdir(), "editora-render");
 const TIMEOUT_MS = 60 * 60 * 1000;
@@ -43,6 +45,9 @@ type Job = {
   total: number;
   seconds: number;
   target: "local" | "gpu";
+  /** Videoga ovoz qo'shiladimi va video necha soniya. */
+  sound?: boolean;
+  duration?: number;
   /** GPU rejimi: RunPod ish raqami va holati. */
   remoteId?: string;
   phase?: "queued" | "running";
@@ -226,7 +231,7 @@ async function trackRemote(job: Job, config: GpuConfig) {
         const file = join(job.dir, "result.mp4");
         await writeFile(file, video);
         if (video.length < 1024 || !(await hasMp4Header(file))) throw new ApiError(502, "gpu-failed");
-        job.size = video.length;
+        job.size = await addSound(job, file).catch(() => video.length);
         job.state = "done";
         return;
       } else if (data.status === "FAILED" || data.status === "CANCELLED" || data.status === "TIMED_OUT") {
@@ -282,6 +287,23 @@ async function cancelRemote(job: Job) {
   if (gpuReady(config)) await runpod(config, `/cancel/${job.remoteId}`, {}).catch(() => undefined);
 }
 
+
+/** Tayyor videoga (ovozsiz) sintez qilingan ovoz dizaynini qo'shadi. Ovoz qo'shib bo'lmasa, video ovozsiz qoladi va shu aytiladi. */
+async function addSound(job: Job, file: string): Promise<number> {
+  const ffmpeg = findTool("ffmpeg");
+  if (!job.sound || !job.duration || !ffmpeg) return (await stat(file)).size;
+  const wav = join(job.dir, "sound.wav");
+  const mixed = join(job.dir, "with-sound.mp4");
+  await writeFile(wav, makeSoundtrack(job.duration));
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(ffmpeg, ["-v", "error", "-y", "-i", file, "-i", wav, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", mixed], { stdio: "ignore", windowsHide: true });
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+  });
+  await rename(mixed, file);
+  return (await stat(file)).size;
+}
+
 // ---------- Render ----------
 function startRender(job: Job, blender: string) {
   const output = join(job.dir, "result.mp4");
@@ -333,7 +355,7 @@ function startRender(job: Job, blender: string) {
     stat(output)
       .then(async (info) => {
         if (info.size < 1024 || !(await hasMp4Header(output))) throw new Error("buzuq fayl");
-        job.size = info.size;
+        job.size = await addSound(job, output).catch(() => info.size);
         job.state = "done";
       })
       .catch(() => fail("blender-failed", "chiqish fayli yo'q yoki buzilgan"));
@@ -429,6 +451,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
     if (job.state !== "uploading") throw new ApiError(400, "bad-request");
     const body = await readJson(req, 16 * 1024);
     const spec = parseSpec(body, job);
+    job.sound = body.sound !== false;
+    job.duration = spec.duration;
     if (job.target === "gpu") {
       job.state = "rendering";
       try {

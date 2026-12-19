@@ -54,7 +54,7 @@ class ApiError extends Error {
 const jobs = new Map<string, Job>();
 
 // ---------- FFmpeg'ni topish ----------
-function findTool(name: "ffmpeg" | "ffprobe"): string | null {
+export function findTool(name: "ffmpeg" | "ffprobe"): string | null {
   const exe = process.platform === "win32" ? `${name}.exe` : name;
   const custom = process.env.FFMPEG_DIR;
   const dirs = [...(custom ? [custom] : []), join(homedir(), "ffmpeg"), ...(process.env.PATH ?? "").split(process.platform === "win32" ? ";" : ":")];

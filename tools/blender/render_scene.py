@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import random
 import sys
 import time
 
@@ -295,27 +296,211 @@ def build_product(p, total):
     add_titles(p, total, -2.3, -3.3, 0.5)
 
 
+def shade(hex_color, factor):
+    """Rangni qoraytiradi (factor 0..1): 3D chuqurlik qatlamlari uchun."""
+    channels = [round(int(hex_color[i : i + 2], 16) * factor) for i in (1, 3, 5)]
+    return "#{:02x}{:02x}{:02x}".format(*channels)
+
+
+def fade_material(name, color, alpha):
+    """Yarim shaffof porlovchi sirt. Qaytaradi: (material, shaffoflik tuguni): tugun qiymatini animatsiya qilsa bo'ladi."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    nodes.clear()
+    output = nodes.new("ShaderNodeOutputMaterial")
+    emission = nodes.new("ShaderNodeEmission")
+    transparent = nodes.new("ShaderNodeBsdfTransparent")
+    mix = nodes.new("ShaderNodeMixShader")
+    emission.inputs["Color"].default_value = linear_rgba(color)
+    mix.inputs["Fac"].default_value = alpha
+    links.new(transparent.outputs["BSDF"], mix.inputs[1])
+    links.new(emission.outputs["Emission"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], output.inputs["Surface"])
+    try:
+        material.surface_render_method = "BLENDED"
+    except (AttributeError, TypeError):
+        pass
+    return material, mix
+
+
+def key_alpha(mix, frame, value):
+    mix.inputs["Fac"].default_value = value
+    mix.inputs["Fac"].keyframe_insert(data_path="default_value", frame=max(1, round(frame)))
+
+
+def pop_overshoot(obj, start, end, from_z_offset):
+    """Yozuv sakrab chiqib, biroz oshib ketib, joyiga o'rnashadi."""
+    x, y, z = obj.location
+    scale = obj.scale.copy()
+    mid = start + (end - start) * 0.62
+    key(obj, "scale", 1, (0, 0, 0))
+    key(obj, "scale", start, (0, 0, 0))
+    key(obj, "scale", mid, (scale.x * 1.14, scale.y * 1.14, scale.z * 1.14))
+    key(obj, "scale", end, scale)
+    key(obj, "location", start, (x, y, z - from_z_offset))
+    key(obj, "location", end, (x, y, z))
+
+
+def ring(name, radius, thickness, material, segments=96):
+    mesh = bpy.data.meshes.new(name)
+    inner = radius - thickness
+    vertices = []
+    for i in range(segments):
+        angle = 2 * math.pi * i / segments
+        vertices.append((radius * math.cos(angle), 0, radius * math.sin(angle)))
+        vertices.append((inner * math.cos(angle), 0, inner * math.sin(angle)))
+    faces = []
+    for i in range(segments):
+        a, b = i * 2, i * 2 + 1
+        c, d = ((i + 1) % segments) * 2, ((i + 1) % segments) * 2 + 1
+        faces.append((a, b, d, c))
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    return add_object(bpy.data.objects.new(name, mesh), material)
+
+
+def title_stack(p, body, size, z, max_width):
+    """Yozuv: oldida oq qatlam, orqasida qizil qatlamlar: kamera siljiganda haqiqiy hajm ko'rinadi."""
+    root = add_object(bpy.data.objects.new(f"{body[:8]}-root", None))
+    root.location = (0, 0, z)
+    layers = 7
+    for depth in range(layers, -1, -1):
+        if depth == 0:
+            material = flat_material("title-front", p["colors"]["text"])
+        else:
+            material = flat_material(f"title-depth-{depth}", shade(p["colors"]["primary"], 1.0 - depth * 0.09))
+        layer = add_text(f"title-{depth}", body, size, 0, material, max_width)
+        layer.location = (0, 0.08 * depth, 0)
+        layer.parent = root
+    return root
+
+
 def build_text_promo(p, total, aspect):
-    """Katta yozuv va chiziq: karta ham, mahsulot ham yo'q, faqat matn."""
-    top = 2.6 if aspect > 1.05 else 3.2
+    """Kinematik kirish: zarralar, hajmli yozuv, zarba to'lqini, yorug'lik o'tishi, kamera silkinishi. Vaqtlar davomiylikning ulushlari."""
+    fps = bpy.context.scene.render.fps
+    rng = random.Random(7)
+    half_w = 4.0 * max(1.0, aspect)
+    half_h = 4.0 * max(1.0, 1 / aspect) if aspect < 1 else 4.0
+    if aspect < 1:
+        half_w, half_h = 4.0, 4.0 / aspect
+    hit = total * 0.2
+    title_z = 0.9
     add_lights(p)
+
+    # Orqa fonda yumshoq porlash (bir necha shaffof doira)
+    halo_mix = []
+    steps = 18
+    for index in range(steps):
+        scale = 3.8 - 3.2 * index / (steps - 1)
+        alpha = 0.028
+        material, mix = fade_material(f"halo{index}", p["colors"]["primary"], 0.0)
+        halo = disc(f"halo{index}", scale, material, 96)
+        halo.location = (0, 0.9, title_z)
+        key_alpha(mix, 1, 0.0)
+        key_alpha(mix, hit * 0.8, 0.0)
+        key_alpha(mix, hit + 4, alpha * 1.8)
+        key_alpha(mix, total * 0.5, alpha)
+        key_alpha(mix, total * 0.9, alpha * 0.8)
+        key(halo, "scale", 1, (0.6, 0.6, 0.6))
+        key(halo, "scale", hit, (0.6, 0.6, 0.6))
+        key(halo, "scale", hit + 6, (1.25, 1.25, 1.25))
+        key(halo, "scale", total, (1.0, 1.0, 1.0))
+        halo_mix.append(mix)
+
+    # Zarralar: sekin ko'tarilib, miltillaydi
+    particle_materials = [
+        flat_material("pt-accent", p["colors"]["accent"]),
+        flat_material("pt-primary", p["colors"]["primary"]),
+        flat_material("pt-white", "#ffffff"),
+    ]
+    for index in range(70):
+        radius = rng.uniform(0.03, 0.11)
+        particle = disc(f"pt{index}", radius, particle_materials[index % 3], 12)
+        x = rng.uniform(-half_w, half_w)
+        z = rng.uniform(-half_h, half_h)
+        y = rng.uniform(0.4, 3.5)
+        rise = rng.uniform(0.8, 2.6)
+        sway = rng.uniform(-0.5, 0.5)
+        born = rng.uniform(0.0, 0.25) * total
+        particle.location = (x, y, z)
+        key(particle, "scale", 1, (0, 0, 0))
+        key(particle, "scale", born + 1, (0, 0, 0))
+        key(particle, "scale", born + total * 0.08, (1, 1, 1))
+        key(particle, "scale", total * 0.9, (1, 1, 1))
+        key(particle, "scale", total, (0, 0, 0))
+        key(particle, "location", 1, (x, y, z))
+        key(particle, "location", total, (x + sway, y, z + rise))
+
+    # Logo (bo'lsa)
     if p["logo_path"]:
         mark, _, _ = image_plane("logo", p["logo_path"], 1.5, "logo")
-        mark.location = (0, -0.1, top + 1.6)
-        pop_in(mark, total * 0.05, total * 0.2, 0.4)
-    text_material = flat_material("text", p["colors"]["text"])
+        mark.location = (0, -0.1, (2.6 if aspect > 1.05 else 3.2) + 1.6)
+        pop_in(mark, total * 0.08, total * 0.22, 0.4)
+
+    # Sarlavha: hajmli, zarba paytida sakrab chiqadi
     if p["headline"].strip():
-        title = add_text("title", p["headline"], 1.5, 0.9, text_material, 6.6)
-        pop_in(title, total * 0.15, total * 0.38, 0.8)
+        title = title_stack(p, p["headline"], 1.5, title_z, 6.6)
+        pop_overshoot(title, total * 0.12, hit, 1.2)
+
+    # Zarba to'lqini: markazdan kengayadigan halqa
+    ring_material, ring_mix = fade_material("shock", p["colors"]["accent"], 0.0)
+    shock = ring("shock", 1.0, 0.07, ring_material)
+    shock.location = (0, -0.3, title_z)
+    key(shock, "scale", 1, (0.1, 0.1, 0.1))
+    key(shock, "scale", hit, (0.1, 0.1, 0.1))
+    key(shock, "scale", hit + fps * 0.9, (9, 9, 9))
+    key_alpha(ring_mix, 1, 0.0)
+    key_alpha(ring_mix, hit, 0.95)
+    key_alpha(ring_mix, hit + fps * 0.9, 0.0)
+
+    # Qizil chiziq: chapdan-o'ngga chiziladi
     bar = rounded_card(1.0, 0.12, flat_material("bar", p["colors"]["primary"]))
     bar.scale = (6.0, 1, 0.09)
     bar.location = (0, -0.1, -0.35)
     key(bar, "scale", 1, (0.01, 1, 0.09))
-    key(bar, "scale", total * 0.2, (0.01, 1, 0.09))
-    key(bar, "scale", total * 0.45, (6.0, 1, 0.09))
+    key(bar, "scale", total * 0.24, (0.01, 1, 0.09))
+    key(bar, "scale", total * 0.4, (6.0, 1, 0.09))
+
+    # Yorug'lik o'tishi: yumshoq qiya yo'l, yozuv ustidan o'tadi
+    sweep = add_object(bpy.data.objects.new("sweep", None))
+    sweep.rotation_euler = (0, math.radians(18), 0)
+    for index, (width, alpha) in enumerate(((0.12, 0.3), (0.4, 0.14), (0.9, 0.07), (1.6, 0.04))):
+        material, _ = fade_material(f"sweep{index}", "#ffffff", alpha)
+        strip = add_object(bpy.data.objects.new(f"sweep{index}", bpy.data.meshes.new(f"sweep{index}")), material)
+        strip.data.from_pydata([(-width / 2, 0, -9), (width / 2, 0, -9), (width / 2, 0, 9), (-width / 2, 0, 9)], [], [(0, 1, 2, 3)])
+        strip.data.update()
+        strip.parent = sweep
+    sweep.location = (-half_w - 3, -0.6, title_z)
+    key(sweep, "location", 1, (-half_w - 3, -0.6, title_z))
+    key(sweep, "location", total * 0.4, (-half_w - 3, -0.6, title_z))
+    key(sweep, "location", total * 0.54, (half_w + 3, -0.6, title_z))
+
     if p["subtitle"].strip():
         subtitle = add_text("subtitle", p["subtitle"], 0.62, -1.4, flat_material("sub", p["colors"]["accent"]), 6.4)
-        pop_in(subtitle, total * 0.4, total * 0.62, 0.4)
+        pop_overshoot(subtitle, total * 0.5, total * 0.6, 0.4)
+
+    # Qora parda: boshida ochiladi, oxirida yopiladi
+    cover_material, cover_mix = fade_material("cover", "#000000", 1.0)
+    distance = 8 * (max(1, aspect, 1 / aspect)) / 0.72
+    cover = disc("cover", 60, cover_material, 8)
+    cover.location = (0, -distance * 0.8, 0)
+    key_alpha(cover_mix, 1, 1.0)
+    key_alpha(cover_mix, total * 0.07, 0.0)
+    key_alpha(cover_mix, total * 0.9, 0.0)
+    key_alpha(cover_mix, total, 1.0)
+
+
+def camera_shake(camera, frame, strength):
+    """Zarba paytida kamera qisqa titraydi (faqat x va z)."""
+    base = camera.location.copy()
+    offsets = ((0, 0, 0), (strength, 0, strength * 0.7), (-strength * 0.8, 0, -strength * 0.5), (strength * 0.5, 0, strength * 0.3), (-strength * 0.2, 0, 0), (0, 0, 0))
+    for step, (dx, _, dz) in enumerate(offsets):
+        camera.location = (base.x + dx, base.y, base.z + dz)
+        camera.keyframe_insert(data_path="location", index=0, frame=max(1, round(frame + step * 2)))
+        camera.keyframe_insert(data_path="location", index=2, frame=max(1, round(frame + step * 2)))
+    camera.location = base
 
 
 def setup_cycles(scene, samples, use_gpu):
@@ -399,7 +584,8 @@ def build_scene(p):
     if template == "product-spin":
         build_product(p, total)
     elif template == "text-promo":
-        build_text_promo(p, total, long_side / short_side)
+        build_text_promo(p, total, long_side / short_side if wide else short_side / long_side)
+        camera_shake(camera, total * 0.2, 0.16)
     else:
         build_logo_reveal(p, total)
 
@@ -454,7 +640,8 @@ def main():
     scene.render.filepath = output
 
     if still:
-        scene.frame_set(round(scene.frame_end * 0.9))
+        frame_arg = next((a for a in args[2:] if a.startswith("--frame=")), None)
+        scene.frame_set(int(frame_arg.split("=")[1]) if frame_arg else round(scene.frame_end * 0.9))
         scene.render.image_settings.file_format = "PNG"
         started = time.monotonic()
         bpy.ops.render.render(write_still=True)

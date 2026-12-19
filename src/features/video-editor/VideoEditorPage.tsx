@@ -267,7 +267,7 @@ export function VideoEditorPage() {
 
   const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
 
-  const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} />;
+  const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} media={library.media} tracks={tracks} />;
 
   const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles"; count?: number }> = [
     { id: "media", label: t("editor.tab.media"), icon: "folder", count: library.media.length },

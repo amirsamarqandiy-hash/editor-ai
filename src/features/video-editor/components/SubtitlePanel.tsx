@@ -1,8 +1,11 @@
-import { Button, Icon, IconButton, Switch } from "../../../design-system";
+import { useState } from "react";
+import { Button, Icon, IconButton, Notice, Select, Switch } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { toSrt } from "../export/srt";
 import type { PlaybackStore } from "../timeline/playbackStore";
-import type { SubtitleCue } from "../types";
+import { AUTO_PREFIX } from "../subtitles/autoSubtitles";
+import { useAutoSubtitles } from "../subtitles/useAutoSubtitles";
+import type { MediaItem, SubtitleCue, TimelineTracks } from "../types";
 
 type Props = {
   enabled: boolean;
@@ -10,13 +13,26 @@ type Props = {
   cues: SubtitleCue[];
   onCues: (cues: SubtitleCue[]) => void;
   store: PlaybackStore;
+  media: MediaItem[];
+  tracks: TimelineTracks;
 };
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
-/** Subtitr: standart holatda o'chiq. Hozir matn qo'lda yoziladi; avtomatik tanish — 8-bosqich. */
-export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store }: Props) {
+/** Subtitr: standart holatda o'chiq. Matnni qo'lda yozish yoki Whisper (shu kompyuterda) bilan avtomatik tanitish mumkin. */
+export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, media, tracks }: Props) {
   const { t } = useI18n();
+  const [language, setLanguage] = useState("auto");
+  const auto = useAutoSubtitles(media, tracks);
+  const working = auto.state.phase === "preparing" || auto.state.phase === "transcribing";
+  const progress = "progress" in auto.state ? auto.state.progress : 0;
+
+  async function generate() {
+    const found = await auto.start(language);
+    if (!found) return;
+    // Avvalgi avtomatik qatorlar almashtiriladi, qo'lda yozilganlar saqlanadi
+    onCues([...cues.filter((cue) => !cue.id.startsWith(AUTO_PREFIX)), ...found].sort((a, b) => a.start - b.start));
+  }
   const patch = (id: string, change: Partial<SubtitleCue>) => onCues(cues.map((cue) => (cue.id === id ? { ...cue, ...change } : cue)));
 
   function add() {
@@ -68,6 +84,37 @@ export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store }: Props
               {cue.end <= cue.start && <p className="ve-cue__warn">{t("subtitles.badTime")}</p>}
             </div>
           ))}
+          <div className="ve-subs__auto">
+            <Select
+              label={t("subtitles.language")}
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              disabled={working}
+              options={[
+                { value: "auto", label: t("subtitles.lang.auto") },
+                { value: "uz", label: t("subtitles.lang.uz") },
+                { value: "en", label: t("subtitles.lang.en") },
+                { value: "ru", label: t("subtitles.lang.ru") },
+              ]}
+            />
+            {working ? (
+              <>
+                <p className="ve-muted" role="status">
+                  {t(auto.state.phase === "preparing" ? "subtitles.preparing" : "subtitles.transcribing", { percent: Math.round(progress * 100) })}
+                </p>
+                <Button size="sm" variant="ghost" onClick={auto.cancel}>
+                  {t("subtitles.cancel")}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="primary" icon="sparkles" onClick={() => void generate()} disabled={auto.ready !== true}>
+                {t("subtitles.auto")}
+              </Button>
+            )}
+            {auto.ready === false && <Notice tone="warning">{t("subtitles.notReady")}</Notice>}
+            {auto.state.phase === "error" && <Notice tone="warning">{t(auto.state.key)}</Notice>}
+            {auto.state.phase === "done" && <Notice tone="success">{auto.state.count > 0 ? t("subtitles.done", { n: auto.state.count }) : t("subtitles.noSpeech")}</Notice>}
+          </div>
           <div className="ve-subs__actions">
             <Button size="sm" icon="plus" onClick={add}>
               {t("subtitles.add")}
@@ -77,7 +124,7 @@ export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store }: Props
             </Button>
           </div>
           <p className="ve-muted">
-            <Icon name="info" size={14} /> {t("subtitles.autoLater")}
+            <Icon name="info" size={14} /> {t("subtitles.privacy")}
           </p>
         </>
       )}
