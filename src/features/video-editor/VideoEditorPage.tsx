@@ -21,7 +21,7 @@ import { useVideoProject, type LoadedVideoProject } from "./project/useVideoProj
 import { createPlaybackStore } from "./timeline/playbackStore";
 import { totalDuration } from "./timeline/timelineMath";
 import { findClip, initialHistory, timelineReducer } from "./timeline/timelineReducer";
-import { AUDIO_TRACKS, RATIOS, type AudioTrack, type ExportSettings, type MediaItem, type Ratio, type SubtitleCue, type Track } from "./types";
+import { AUDIO_TRACKS, RATIOS, type AudioTrack, type ExportSettings, type MediaItem, type Ratio, type SubtitleCue, type SubtitleStyle, type Track, DEFAULT_SUBTITLE_STYLE } from "./types";
 import "./video-editor.css";
 
 /*
@@ -42,6 +42,7 @@ export function VideoEditorPage() {
   const exporter = useExport();
   const [subtitlesOn, setSubtitlesOn] = useState(false);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>(DEFAULT_SUBTITLE_STYLE);
   const activeCues = subtitlesOn ? cues : [];
   const autoSubs = useAutoSubtitles(library.media, tracks);
 
@@ -59,7 +60,7 @@ export function VideoEditorPage() {
 
   // ---------- Saqlash va ochish ----------
   const { restore } = library;
-  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, cues, tracks }), [ratio, exportSettings, subtitlesOn, cues, tracks]);
+  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks }), [ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks]);
   const onProjectLoaded = useCallback(
     (loaded: LoadedVideoProject) => {
       restore(loaded.media);
@@ -68,6 +69,7 @@ export function VideoEditorPage() {
       setRatio(loaded.state.ratio);
       setExportSettings(loaded.state.exportSettings);
       setSubtitlesOn(loaded.state.subtitlesOn);
+      setSubtitleStyle(loaded.state.subtitleStyle);
       setCues(loaded.state.cues);
       setSelectedMediaId("");
       setSelectedClipId(null);
@@ -241,7 +243,7 @@ export function VideoEditorPage() {
   );
 
   const preview = (
-    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} />
+    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} subtitleStyle={subtitleStyle} />
   );
 
   const timeline = (
@@ -269,7 +271,7 @@ export function VideoEditorPage() {
 
   const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
 
-  const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} auto={autoSubs} />;
+  const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} auto={autoSubs} subtitleStyle={subtitleStyle} onSubtitleStyle={setSubtitleStyle} />;
 
   const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles"; count?: number }> = [
     { id: "media", label: t("editor.tab.media"), icon: "folder", count: library.media.length },
@@ -419,7 +421,7 @@ export function VideoEditorPage() {
         exporter={exporter}
         onStart={() => {
           store.setPlaying(false);
-          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues });
+          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues, subtitleStyle });
         }}
       />
 

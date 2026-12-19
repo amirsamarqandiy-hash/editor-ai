@@ -5,7 +5,7 @@ import { toSrt } from "../export/srt";
 import type { PlaybackStore } from "../timeline/playbackStore";
 import { AUTO_PREFIX, type SubtitleMode } from "../subtitles/autoSubtitles";
 import type { useAutoSubtitles } from "../subtitles/useAutoSubtitles";
-import type { SubtitleCue } from "../types";
+import { SUBTITLE_COLORS, SUBTITLE_PRESETS, type SubtitleCue, type SubtitlePreset, type SubtitleStyle } from "../types";
 
 type Props = {
   enabled: boolean;
@@ -15,12 +15,14 @@ type Props = {
   store: PlaybackStore;
   /** Avtomatik tanish sahifa darajasida turadi: bo'limlar almashganda to'xtab qolmaydi. */
   auto: ReturnType<typeof useAutoSubtitles>;
+  subtitleStyle: SubtitleStyle;
+  onSubtitleStyle: (style: SubtitleStyle) => void;
 };
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
 /** Subtitr: standart holatda o'chiq. Matnni qo'lda yozish yoki Whisper (shu kompyuterda) bilan avtomatik tanitish mumkin. */
-export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, auto }: Props) {
+export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, auto, subtitleStyle, onSubtitleStyle }: Props) {
   const { t } = useI18n();
   const [language, setLanguage] = useState("auto");
   const [mode, setMode] = useState<SubtitleMode>("words");
@@ -54,6 +56,29 @@ export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, auto }:
       <Switch checked={enabled} onChange={onEnabled} label={t("subtitles.title")} description={t("subtitles.hint")} />
       {enabled && (
         <>
+          <div className="ve-subs__style">
+            <Select
+              label={t("subtitles.style")}
+              value={subtitleStyle.preset}
+              onChange={(event) => onSubtitleStyle({ ...subtitleStyle, preset: event.target.value as SubtitlePreset })}
+              options={SUBTITLE_PRESETS.map((preset) => ({ value: preset, label: t(`subtitles.style.${preset}`) }))}
+            />
+            {subtitleStyle.preset !== "plain" && (
+              <div className="ve-subs__colors" role="group" aria-label={t("subtitles.color")}>
+                {SUBTITLE_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className="ve-subs__color"
+                    style={{ background: color }}
+                    aria-label={`${t("subtitles.color")} ${color}`}
+                    aria-pressed={subtitleStyle.color === color}
+                    onClick={() => onSubtitleStyle({ ...subtitleStyle, color })}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
           {cues.map((cue, index) => (
             <div className="ve-cue" key={cue.id}>
               <textarea

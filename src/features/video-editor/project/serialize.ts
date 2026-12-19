@@ -10,6 +10,9 @@ import {
   type MediaKind,
   type Ratio,
   type SubtitleCue,
+  type SubtitleStyle,
+  DEFAULT_SUBTITLE_STYLE,
+  SUBTITLE_PRESETS,
   type TimelineTracks,
 } from "../types";
 import { EMPTY_TRACKS } from "../timeline/timelineReducer";
@@ -41,6 +44,7 @@ export type VideoProjectData = {
   ratio: Ratio;
   exportSettings: ExportSettings;
   subtitlesOn: boolean;
+  subtitleStyle: SubtitleStyle;
   cues: SubtitleCue[];
   tracks: TimelineTracks;
   media: SavedMedia[];
@@ -135,6 +139,14 @@ function parseTracks(value: unknown, media: SavedMedia[]): TimelineTracks {
   return tracks;
 }
 
+/** Eski loyihalarda bu maydon yo'q: standart ko'rinish olinadi. */
+function parseSubtitleStyle(value: unknown): SubtitleStyle {
+  if (!isObject(value)) return DEFAULT_SUBTITLE_STYLE;
+  const preset = SUBTITLE_PRESETS.find((item) => item === value.preset) ?? DEFAULT_SUBTITLE_STYLE.preset;
+  const color = typeof value.color === "string" && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : DEFAULT_SUBTITLE_STYLE.color;
+  return { preset, color };
+}
+
 function parseCues(value: unknown): SubtitleCue[] {
   if (!Array.isArray(value)) return [];
   const cues: SubtitleCue[] = [];
@@ -159,6 +171,7 @@ export function parseProjectData(raw: unknown): (VideoProjectState & { media: Sa
     ratio: RATIOS.find((value) => value === raw.ratio) ?? "16:9",
     exportSettings: { resolution, fps, quality: settings.quality === "high" ? "high" : "standard" },
     subtitlesOn: raw.subtitlesOn === true,
+    subtitleStyle: parseSubtitleStyle(raw.subtitleStyle),
     cues: parseCues(raw.cues),
     tracks: parseTracks(raw.tracks, media),
     media,

@@ -39,8 +39,9 @@ type Job = {
 };
 
 type ClipSpec = { file: number; in: number; out: number; volume: number };
+type SubStyle = { preset: "plain" | "pop" | "box" | "glow"; color: string };
 type CueSpec = { start: number; end: number; text: string; /** Pastki cheti: kadr balandligining ulushi */ y?: number };
-type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[] };
+type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[]; subStyle: SubStyle };
 type Probe = { hasVideo: boolean; hasAudio: boolean };
 
 class ApiError extends Error {
@@ -106,7 +107,13 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
     const y = item.y === undefined ? undefined : num(item.y, 0.05, 0.98);
     return { start, end, text: item.text, y };
   });
-  const spec: Spec = { width, height, fps, quality, video: clips(data.video), audio: audioLanes(data.audio).map(clips).filter((lane) => lane.length > 0), subtitles };
+  const rawStyle = (typeof data.subtitleStyle === "object" && data.subtitleStyle !== null ? data.subtitleStyle : {}) as Record<string, unknown>;
+  const presets = ["plain", "pop", "box", "glow"] as const;
+  const subStyle: SubStyle = {
+    preset: presets.find((preset) => preset === rawStyle.preset) ?? "plain",
+    color: typeof rawStyle.color === "string" && /^#[0-9a-f]{6}$/i.test(rawStyle.color) ? rawStyle.color : "#ffd60a",
+  };
+  const spec: Spec = { width, height, fps, quality, video: clips(data.video), audio: audioLanes(data.audio).map(clips).filter((lane) => lane.length > 0), subtitles, subStyle };
   const total = totalSeconds(spec);
   if (total <= 0 || total > MAX_SECONDS) throw new ApiError(400, "bad-request");
   return spec;
@@ -124,17 +131,31 @@ function assTime(seconds: number): string {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}`;
 }
 
+/** "#rrggbb" → ASS rangi "&H00BBGGRR&". */
+const assColor = (hex: string) => `&H00${hex.slice(5, 7)}${hex.slice(3, 5)}${hex.slice(1, 3)}&`.toUpperCase();
+
+/** Har bir qator boshidagi animatsiya teglari (brauzerdagi ko'rinish bilan bir xil). */
+function styleTags(style: SubStyle, size: number): string {
+  const pop = "\\fscx60\\fscy60\\t(0,90,\\fscx112\\fscy112)\\t(90,160,\\fscx100\\fscy100)";
+  if (style.preset === "pop") return `\\1c${assColor(style.color)}\\3c&H000000&\\bord${Math.max(3, Math.round(size * 0.1))}${pop}`;
+  if (style.preset === "box") return pop;
+  if (style.preset === "glow") return `\\1c&HFFFFFF&\\3c${assColor(style.color)}\\bord${Math.max(3, Math.round(size * 0.12))}\\blur${Math.max(3, Math.round(size * 0.16))}\\fad(120,0)`;
+  return "";
+}
+
 function assDocument(spec: Spec): string {
   const size = Math.round(Math.min(spec.width, spec.height) * 0.065);
   const margin = Math.round(spec.height * 0.07);
+  const tags = styleTags(spec.subStyle, size);
+  const styleName = spec.subStyle.preset === "box" ? "Box" : "Default";
   const events = spec.subtitles
     .filter((cue) => cue.text.trim() && cue.end > cue.start)
     .map((cue) => {
       // ASS boshqaruv belgilari olib tashlanadi: matn faqat matn bo'lib qoladi
       const text = cue.text.replace(/[{}\\]/g, "").replace(/\r?\n/g, "\\N");
       // Pastki-o'rta tayanch nuqta (\an2): subtitr rasmning ichida, bir qatorda turadi
-      const place = `{\\an2\\pos(${Math.round(spec.width / 2)},${Math.round((cue.y ?? 0.93) * spec.height)})}`;
-      return `Dialogue: 0,${assTime(cue.start)},${assTime(cue.end)},Default,,0,0,0,,${place}${text.replace(/\\N/g, " ")}`;
+      const place = `{\\an2\\pos(${Math.round(spec.width / 2)},${Math.round((cue.y ?? 0.93) * spec.height)})${tags}}`;
+      return `Dialogue: 0,${assTime(cue.start)},${assTime(cue.end)},${styleName},,0,0,0,,${place}${text.replace(/\\N/g, " ")}`;
     });
   return [
     "[Script Info]",
@@ -146,6 +167,8 @@ function assDocument(spec: Spec): string {
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
     `Style: Default,Arial,${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,${Math.max(2, Math.round(size * 0.08))},0,2,${margin},${margin},${margin},1`,
+    // Quti: BorderStyle 3 — matn orqasida rangli to'rtburchak (TikTok uslubi), matn qora
+    `Style: Box,Arial,${size},&H00111111,&H00111111,${assColor(spec.subStyle.color)},&H00000000,-1,0,0,0,100,100,0,0,3,${Math.max(4, Math.round(size * 0.22))},0,2,${margin},${margin},${margin},1`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

@@ -65,3 +65,10 @@ export const MIN_CLIP_DURATION = 0.2;
 
 /** Bitta subtitr qatori (vaqt — timeline bo'yicha, soniyada). */
 export type SubtitleCue = { id: string; start: number; end: number; text: string };
+
+/** Subtitr ko'rinishi: oddiy, sakrab chiqadigan, rangli quti ichida yoki neon nur bilan. */
+export type SubtitlePreset = "plain" | "pop" | "box" | "glow";
+export type SubtitleStyle = { preset: SubtitlePreset; color: string };
+export const SUBTITLE_PRESETS: SubtitlePreset[] = ["plain", "pop", "box", "glow"];
+export const SUBTITLE_COLORS = ["#ffd60a", "#ffffff", "#ff2d55", "#34c759", "#22d3ee", "#a855f7"];
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = { preset: "plain", color: "#ffd60a" };

@@ -1389,3 +1389,69 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
+
+/* ---------- Animatsion subtitr uslublari (eksportdagi ASS bilan bir xil ko'rinish) ---------- */
+.ve-screen__subtitle--pop {
+  color: var(--sub-color, #ffd60a);
+  text-shadow: 0 0 2px #000, 0 2px 0 #000, 2px 0 0 #000, -2px 0 0 #000, 0 -2px 0 #000;
+  animation: ve-sub-pop 0.16s ease-out both;
+}
+
+.ve-screen__subtitle--box {
+  padding: 0.08em 0.32em;
+  border-radius: 0.18em;
+  background: var(--sub-color, #ffd60a);
+  color: #111;
+  text-shadow: none;
+  animation: ve-sub-pop 0.16s ease-out both;
+}
+
+.ve-screen__subtitle--glow {
+  color: #fff;
+  text-shadow: 0 0 4px var(--sub-color, #ffd60a), 0 0 10px var(--sub-color, #ffd60a), 0 0 18px var(--sub-color, #ffd60a);
+  animation: ve-sub-fade 0.12s ease-out both;
+}
+
+@keyframes ve-sub-pop {
+  0% { transform: translate(-50%, -100%) scale(0.6); }
+  55% { transform: translate(-50%, -100%) scale(1.12); }
+  100% { transform: translate(-50%, -100%) scale(1); }
+}
+
+@keyframes ve-sub-fade {
+  from { opacity: 0; transform: translate(-50%, -85%); }
+  to { opacity: 1; transform: translate(-50%, -100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ve-screen__subtitle--pop,
+  .ve-screen__subtitle--box,
+  .ve-screen__subtitle--glow {
+    animation: none;
+  }
+}
+
+.ve-subs__style {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ve-subs__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ve-subs__color {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--border-2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ve-subs__color[aria-pressed="true"] {
+  border-color: var(--text-1);
+  box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--text-1);
+}

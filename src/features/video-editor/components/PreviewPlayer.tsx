@@ -4,7 +4,7 @@ import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
 import { findAt, formatTime, layoutTrack, type PlacedClip } from "../timeline/timelineMath";
 import { subtitleAnchor } from "../subtitles/placement";
-import { AUDIO_TRACKS, type MediaItem, type Ratio, type SubtitleCue, type TimelineTracks } from "../types";
+import { AUDIO_TRACKS, type MediaItem, type Ratio, type SubtitleCue, type SubtitleStyle, type TimelineTracks } from "../types";
 
 type PreviewPlayerProps = {
   tracks: TimelineTracks;
@@ -16,6 +16,7 @@ type PreviewPlayerProps = {
   sourceItem?: MediaItem;
   onOpenImport: () => void;
   subtitles: SubtitleCue[];
+  subtitleStyle: SubtitleStyle;
 };
 
 /**
@@ -23,7 +24,7 @@ type PreviewPlayerProps = {
  * Bitta "soat" (vaqt) bor, video va audio elementlari unga moslashtiriladi.
  * Video hali yuklanmagan bo'lsa, soat kutib turadi — sakrab ketmaydi.
  */
-export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles }: PreviewPlayerProps) {
+export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles, subtitleStyle }: PreviewPlayerProps) {
   const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRefs = useRef<(HTMLAudioElement | null)[]>([]);
@@ -167,7 +168,11 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
         <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden")} />
         {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
         {cue && (
-          <span className="ve-screen__subtitle" style={{ top: `${subtitleAnchor(ratio, activeMedia?.width, activeMedia?.height) * 100}%` }}>
+          <span
+            key={cue.id} // har yangi qatorda animatsiya qaytadan boshlanadi
+            className={cx("ve-screen__subtitle", `ve-screen__subtitle--${subtitleStyle.preset}`)}
+            style={{ top: `${subtitleAnchor(ratio, activeMedia?.width, activeMedia?.height) * 100}%`, ["--sub-color" as string]: subtitleStyle.color }}
+          >
             {cue.text}
           </span>
         )}
