@@ -3,9 +3,9 @@ import { Button, Icon, IconButton, Notice, Select, Switch } from "../../../desig
 import { useI18n } from "../../../i18n/i18n-context";
 import { toSrt } from "../export/srt";
 import type { PlaybackStore } from "../timeline/playbackStore";
-import { AUTO_PREFIX } from "../subtitles/autoSubtitles";
-import { useAutoSubtitles } from "../subtitles/useAutoSubtitles";
-import type { MediaItem, SubtitleCue, TimelineTracks } from "../types";
+import { AUTO_PREFIX, type SubtitleMode } from "../subtitles/autoSubtitles";
+import type { useAutoSubtitles } from "../subtitles/useAutoSubtitles";
+import type { SubtitleCue } from "../types";
 
 type Props = {
   enabled: boolean;
@@ -13,22 +13,22 @@ type Props = {
   cues: SubtitleCue[];
   onCues: (cues: SubtitleCue[]) => void;
   store: PlaybackStore;
-  media: MediaItem[];
-  tracks: TimelineTracks;
+  /** Avtomatik tanish sahifa darajasida turadi: bo'limlar almashganda to'xtab qolmaydi. */
+  auto: ReturnType<typeof useAutoSubtitles>;
 };
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
 /** Subtitr: standart holatda o'chiq. Matnni qo'lda yozish yoki Whisper (shu kompyuterda) bilan avtomatik tanitish mumkin. */
-export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, media, tracks }: Props) {
+export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, auto }: Props) {
   const { t } = useI18n();
   const [language, setLanguage] = useState("auto");
-  const auto = useAutoSubtitles(media, tracks);
+  const [mode, setMode] = useState<SubtitleMode>("words");
   const working = auto.state.phase === "preparing" || auto.state.phase === "transcribing";
   const progress = "progress" in auto.state ? auto.state.progress : 0;
 
   async function generate() {
-    const found = await auto.start(language);
+    const found = await auto.start(language, mode);
     if (!found) return;
     // Avvalgi avtomatik qatorlar almashtiriladi, qo'lda yozilganlar saqlanadi
     onCues([...cues.filter((cue) => !cue.id.startsWith(AUTO_PREFIX)), ...found].sort((a, b) => a.start - b.start));
@@ -95,6 +95,16 @@ export function SubtitlePanel({ enabled, onEnabled, cues, onCues, store, media, 
                 { value: "uz", label: t("subtitles.lang.uz") },
                 { value: "en", label: t("subtitles.lang.en") },
                 { value: "ru", label: t("subtitles.lang.ru") },
+              ]}
+            />
+            <Select
+              label={t("subtitles.mode")}
+              value={mode}
+              onChange={(event) => setMode(event.target.value as SubtitleMode)}
+              disabled={working}
+              options={[
+                { value: "words", label: t("subtitles.mode.words") },
+                { value: "lines", label: t("subtitles.mode.lines") },
               ]}
             />
             {working ? (

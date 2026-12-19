@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TranslationKey } from "../../../i18n/uz";
 import type { MediaItem, SubtitleCue, TimelineTracks } from "../types";
-import { autoSubtitles, SubtitleError, whisperStatus } from "./autoSubtitles";
+import { autoSubtitles, SubtitleError, whisperStatus, type SubtitleMode } from "./autoSubtitles";
 
 export type AutoState =
   | { phase: "idle" }
@@ -25,13 +25,13 @@ export function useAutoSubtitles(media: MediaItem[], tracks: TimelineTracks) {
   }, []);
 
   const start = useCallback(
-    async (language: string): Promise<SubtitleCue[] | null> => {
+    async (language: string, mode: SubtitleMode): Promise<SubtitleCue[] | null> => {
       controller.current?.abort();
       const abort = new AbortController();
       controller.current = abort;
       setState({ phase: "preparing", progress: 0 });
       try {
-        const cues = await autoSubtitles(media, tracks, language, (phase, progress) => setState({ phase, progress }), abort.signal);
+        const cues = await autoSubtitles(media, tracks, language, mode, (phase, progress) => setState({ phase, progress }), abort.signal);
         if (abort.signal.aborted) return null;
         setState({ phase: "done", count: cues.length });
         return cues;

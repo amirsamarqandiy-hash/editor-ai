@@ -5,7 +5,9 @@ Video Editor → **Montaj** → **Subtitr** (yoqing) → til tanlang → **Avtom
 ## Nima qiladi
 - Timeline'dagi video kliplar tovushini shu kompyuterda tanib, matn va vaqtlarni subtitr qatorlariga yozadi.
 - Kesilgan kliplar ham to'g'ri joylashadi (manba video bir marta tahlil qilinadi, gaplar kliplarga moslanadi).
-- Uzun gaplar gap oxiri bo'yicha, keyin 84 belgi bo'yicha bo'linadi.
+- Ko'rinishi: **So'zma-so'z** (ekranda bitta so'z, so'zning haqiqiy vaqti bilan) yoki **Qisqa qator** (bitta qatorga sig'adigan, ~28 belgigacha). Ekranda doim faqat bir qator ko'rinadi.
+- Subtitr rasmning ichida turadi: 16:9 video 9:16 kadrga qora chiziqlar bilan sig'dirilganda ham subtitr qora chiziqqa tushmaydi (ko'rinishda ham, eksportda ham).
+- Tanish sahifa darajasida ishlaydi: Media/Montaj/AI bo'limlari almashsa ham to'xtamaydi.
 - Qayta bosilsa, avtomatik qatorlar almashtiriladi, qo'lda yozilganlari saqlanadi. Natijani hamisha qo'lda tekshirib tuzating.
 - Tovush internetga chiqmaydi.
 

@@ -10,7 +10,9 @@ import type { MediaItem, SubtitleCue, TimelineTracks } from "../types";
 const SAMPLE_RATE = 16000;
 const MAX_FILE_BYTES = 150 * 1024 * 1024;
 const MAX_SECONDS = 30 * 60;
-const MAX_CUE_CHARS = 84;
+const MAX_CUE_CHARS = 28; // bitta qator: 9:16 kadrga sig'adi
+const MIN_WORD_SECONDS = 0.18;
+const JOIN_GAP = 0.35;
 export const AUTO_PREFIX = "auto-";
 
 export class SubtitleError extends Error {
@@ -21,7 +23,10 @@ export class SubtitleError extends Error {
   }
 }
 
-export type Segment = { start: number; end: number; text: string };
+export type Word = { start: number; end: number; word: string };
+export type Segment = { start: number; end: number; text: string; words?: Word[] };
+/** words: ekranda bitta so'z; lines: bitta qisqa qator (kadrga sig'adigan). */
+export type SubtitleMode = "words" | "lines";
 const HEADERS = { "x-editora": "1" };
 /** Aniqroq model bo'lsa, o'shani ishlatamiz (kuchsiz kompyuterda sekinroq, lekin xato kamroq). */
 const MODEL_ORDER = ["small", "base"];
@@ -118,27 +123,53 @@ async function transcribe(wav: Blob, language: string, model: string, onProgress
   }
 }
 
-/** Uzun gapni o'qishga qulay bo'laklarga bo'ladi (vaqt harflar soniga mutanosib). */
-function split(start: number, end: number, text: string): SubtitleCue[] {
-  // Avval gap oxirlari (. ? !) bo'yicha, uzun gaplarni esa so'zlar bo'yicha bo'laklaymiz
-  const parts: string[] = [];
-  for (const sentence of text.trim().split(/(?<=[.!?…])\s+/)) {
-    let line = "";
-    for (const word of sentence.split(/\s+/).filter(Boolean)) {
-      if (line && (line + " " + word).length > MAX_CUE_CHARS) {
-        parts.push(line);
-        line = word;
-      } else line = line ? `${line} ${word}` : word;
-    }
-    if (line) parts.push(line);
+const makeCue = (start: number, end: number, text: string): SubtitleCue => ({
+  id: `${AUTO_PREFIX}${crypto.randomUUID()}`,
+  start: Math.round(start * 100) / 100,
+  end: Math.round(end * 100) / 100,
+  text: text.slice(0, 200),
+});
+
+/** So'zlarni berilgan rejimga ko'ra qatorlarga ajratadi (vaqtlar so'zlarning haqiqiy vaqtidan). */
+function group(words: Word[], mode: SubtitleMode): { start: number; end: number; text: string }[] {
+  if (mode === "words") {
+    return words.map((word, index) => {
+      const next = words[index + 1];
+      // Orada kichik tanaffus bo'lsa, so'z keyingisigacha ko'rinib turadi (miltillamasligi uchun)
+      let end = next && next.start - word.end <= JOIN_GAP ? next.start : word.end;
+      end = Math.max(end, word.start + MIN_WORD_SECONDS);
+      if (next) end = Math.min(end, Math.max(next.start, word.start + 0.05));
+      return { start: word.start, end, text: word.word };
+    });
   }
+  const lines: { start: number; end: number; text: string }[] = [];
+  let current: Word[] = [];
+  const flush = () => {
+    if (current.length) lines.push({ start: current[0].start, end: current[current.length - 1].end, text: current.map((w) => w.word).join(" ") });
+    current = [];
+  };
+  for (const word of words) {
+    const text = [...current, word].map((w) => w.word).join(" ");
+    const gap = current.length ? word.start - current[current.length - 1].end : 0;
+    if (current.length && (text.length > MAX_CUE_CHARS || gap > 0.8)) flush();
+    current.push(word);
+    if (/[.!?…]$/.test(word.word)) flush();
+  }
+  flush();
+  return lines;
+}
+
+/** So'z vaqtlari bo'lmasa (kam uchraydi): gapni harflar soniga mutanosib bo'laklaymiz. */
+function wordsOf(segment: Segment): Word[] {
+  if (segment.words && segment.words.length > 0) return segment.words;
+  const parts = segment.text.split(/\s+/).filter(Boolean);
   const total = parts.reduce((sum, part) => sum + part.length, 0) || 1;
-  let cursor = start;
-  return parts.map((part) => {
-    const next = cursor + ((end - start) * part.length) / total;
-    const cue = { id: `${AUTO_PREFIX}${crypto.randomUUID()}`, start: Math.round(cursor * 100) / 100, end: Math.round(next * 100) / 100, text: part.slice(0, 200) };
+  let cursor = segment.start;
+  return parts.map((word) => {
+    const next = cursor + ((segment.end - segment.start) * word.length) / total;
+    const entry = { start: cursor, end: next, word };
     cursor = next;
-    return cue;
+    return entry;
   });
 }
 
@@ -147,6 +178,7 @@ export async function autoSubtitles(
   media: MediaItem[],
   tracks: TimelineTracks,
   language: string,
+  mode: SubtitleMode,
   onProgress: (phase: "preparing" | "transcribing", value: number) => void,
   signal: AbortSignal,
 ): Promise<SubtitleCue[]> {
@@ -172,10 +204,12 @@ export async function autoSubtitles(
   const cues: SubtitleCue[] = [];
   for (const { clip, start } of placed) {
     for (const segment of bySource.get(clip.mediaId) ?? []) {
-      const from = Math.max(segment.start, clip.inPoint);
-      const to = Math.min(segment.end, clip.outPoint);
-      if (to - from < 0.15) continue;
-      cues.push(...split(start + (from - clip.inPoint), start + (to - clip.inPoint), segment.text));
+      // So'zlar kesilgan klip chegarasiga moslanadi
+      const inside = wordsOf(segment)
+        .map((word) => ({ word: word.word, start: Math.max(word.start, clip.inPoint), end: Math.min(word.end, clip.outPoint) }))
+        .filter((word) => word.end - word.start >= 0.05)
+        .map((word) => ({ word: word.word, start: start + (word.start - clip.inPoint), end: start + (word.end - clip.inPoint) }));
+      for (const line of group(inside, mode)) cues.push(makeCue(line.start, line.end, line.text));
     }
   }
   return cues.sort((a, b) => a.start - b.start);

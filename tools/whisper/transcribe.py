@@ -28,6 +28,7 @@ def main():
         language=None if language == "auto" else language,
         beam_size=1,
         vad_filter=True,
+        word_timestamps=True,
         condition_on_previous_text=False,
     )
     total = max(info.duration, 0.1)
@@ -35,7 +36,12 @@ def main():
     for segment in segments:
         text = segment.text.strip()
         if text:
-            result.append({"start": round(segment.start, 2), "end": round(segment.end, 2), "text": text})
+            words = [
+                {"start": round(w.start, 2), "end": round(w.end, 2), "word": w.word.strip()}
+                for w in (segment.words or [])
+                if w.word.strip()
+            ]
+            result.append({"start": round(segment.start, 2), "end": round(segment.end, 2), "text": text, "words": words})
         print(f"EDITORA_PROGRESS {min(1.0, segment.end / total):.3f}", flush=True)
     print("EDITORA_RESULT " + json.dumps({"language": info.language, "duration": round(info.duration, 2), "segments": result}, ensure_ascii=False), flush=True)
 

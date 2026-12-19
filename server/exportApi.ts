@@ -21,7 +21,7 @@ const ROOT = join(tmpdir(), "editora-export");
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_FILES = 50;
 const MAX_CLIPS = 100;
-const MAX_CUES = 300;
+const MAX_CUES = 1500;
 const MAX_SECONDS = 30 * 60;
 const SIZES = new Set([720, 1080, 1280, 1920, 2160, 3840]);
 const FORMATS = ["mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm", "mp3", "wav", "aac", "ogg", "flac"];
@@ -39,7 +39,7 @@ type Job = {
 };
 
 type ClipSpec = { file: number; in: number; out: number; volume: number };
-type CueSpec = { start: number; end: number; text: string };
+type CueSpec = { start: number; end: number; text: string; /** Pastki cheti: kadr balandligining ulushi */ y?: number };
 type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[] };
 type Probe = { hasVideo: boolean; hasAudio: boolean };
 
@@ -103,7 +103,8 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
     const start = num(item.start, 0, MAX_SECONDS);
     const end = num(item.end, start, MAX_SECONDS);
     if (typeof item.text !== "string" || item.text.length > 200) throw new ApiError(400, "bad-request");
-    return { start, end, text: item.text };
+    const y = item.y === undefined ? undefined : num(item.y, 0.05, 0.98);
+    return { start, end, text: item.text, y };
   });
   const spec: Spec = { width, height, fps, quality, video: clips(data.video), audio: audioLanes(data.audio).map(clips).filter((lane) => lane.length > 0), subtitles };
   const total = totalSeconds(spec);
@@ -124,21 +125,23 @@ function assTime(seconds: number): string {
 }
 
 function assDocument(spec: Spec): string {
-  const size = Math.round(Math.min(spec.width, spec.height) * 0.055);
+  const size = Math.round(Math.min(spec.width, spec.height) * 0.065);
   const margin = Math.round(spec.height * 0.07);
   const events = spec.subtitles
     .filter((cue) => cue.text.trim() && cue.end > cue.start)
     .map((cue) => {
       // ASS boshqaruv belgilari olib tashlanadi: matn faqat matn bo'lib qoladi
       const text = cue.text.replace(/[{}\\]/g, "").replace(/\r?\n/g, "\\N");
-      return `Dialogue: 0,${assTime(cue.start)},${assTime(cue.end)},Default,,0,0,0,,${text}`;
+      // Pastki-o'rta tayanch nuqta (\an2): subtitr rasmning ichida, bir qatorda turadi
+      const place = `{\\an2\\pos(${Math.round(spec.width / 2)},${Math.round((cue.y ?? 0.93) * spec.height)})}`;
+      return `Dialogue: 0,${assTime(cue.start)},${assTime(cue.end)},Default,,0,0,0,,${place}${text.replace(/\\N/g, " ")}`;
     });
   return [
     "[Script Info]",
     "ScriptType: v4.00+",
     `PlayResX: ${spec.width}`,
     `PlayResY: ${spec.height}`,
-    "WrapStyle: 0",
+    "WrapStyle: 2",
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",

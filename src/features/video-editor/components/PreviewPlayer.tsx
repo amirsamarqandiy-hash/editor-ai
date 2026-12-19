@@ -3,6 +3,7 @@ import { EmptyState, Icon, IconButton, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
 import { findAt, formatTime, layoutTrack, type PlacedClip } from "../timeline/timelineMath";
+import { subtitleAnchor } from "../subtitles/placement";
 import { AUDIO_TRACKS, type MediaItem, type Ratio, type SubtitleCue, type TimelineTracks } from "../types";
 
 type PreviewPlayerProps = {
@@ -34,6 +35,7 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
   const hasTimeline = total > 0;
   const activeVideo = hasTimeline ? findAt(videoLayout, Math.min(time, total - 0.001)) : null;
 
+  const activeMedia = activeVideo ? mediaById.get(activeVideo.clip.mediaId) : undefined;
   const cue = subtitles.find((item) => time >= item.start && time < item.end && item.text.trim());
 
   /** Bitta media elementni berilgan vaqtga moslaydi. Qaysi klip o'ynayotganini qaytaradi. */
@@ -164,7 +166,11 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
       <div className={screenClass} onClick={togglePlay}>
         <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden")} />
         {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
-        {cue && <span className="ve-screen__subtitle">{cue.text}</span>}
+        {cue && (
+          <span className="ve-screen__subtitle" style={{ top: `${subtitleAnchor(ratio, activeMedia?.width, activeMedia?.height) * 100}%` }}>
+            {cue.text}
+          </span>
+        )}
       </div>
       {AUDIO_TRACKS.map((track, index) => (
         <audio key={track} ref={(el) => void (audioRefs.current[index] = el)} preload="auto" />

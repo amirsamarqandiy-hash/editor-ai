@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TranslationKey } from "../../../i18n/uz";
 import { outputSize } from "../exportSize";
+import { subtitleAnchor } from "../subtitles/placement";
+import { layoutTrack, findAt } from "../timeline/timelineMath";
 import { AUDIO_TRACKS, TRACKS, type ExportSettings, type MediaItem, type Ratio, type SubtitleCue, type TimelineTracks } from "../types";
 
 /*
@@ -102,7 +104,12 @@ export function useExport() {
             quality: settings.quality,
             video: clips(tracks.video),
             audio: AUDIO_TRACKS.map((track) => clips(tracks[track])),
-            subtitles: subtitles.map(({ start, end, text }) => ({ start, end, text })),
+            subtitles: subtitles.map(({ start, end, text }) => {
+              // Subtitr rasm ichida turishi uchun: shu paytda ko'rinayotgan video o'lchamidan joyi hisoblanadi
+              const hit = findAt(layoutTrack(tracks.video), (start + end) / 2);
+              const source = hit ? mediaById.get(hit.clip.mediaId) : undefined;
+              return { start, end, text, y: subtitleAnchor(ratio, source?.width, source?.height) };
+            }),
           }),
         });
         setState({ status: "rendering", progress: 0 });

@@ -24,7 +24,8 @@ const MAX_WAV_BYTES = 64 * 1024 * 1024; // 16 kHz mono 16-bit: taxminan 33 daqiq
 const TIMEOUT_MS = 40 * 60 * 1000;
 const LANGUAGES = new Set(["auto", "uz", "en", "ru", "tr", "ar", "de", "fr", "es"]);
 
-type Segment = { start: number; end: number; text: string };
+type Word = { start: number; end: number; word: string };
+type Segment = { start: number; end: number; text: string; words: Word[] };
 type Job = {
   id: string;
   dir: string;
@@ -74,11 +75,20 @@ function clean(value: unknown): Segment[] {
   if (!Array.isArray(value)) return [];
   const result: Segment[] = [];
   for (const item of value) {
-    const { start, end, text } = (item ?? {}) as Record<string, unknown>;
+    const { start, end, text, words } = (item ?? {}) as Record<string, unknown>;
     if (typeof start !== "number" || typeof end !== "number" || typeof text !== "string") continue;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || start < 0) continue;
     const line = Array.from(text).filter((ch) => ch.charCodeAt(0) >= 32).join("").trim().slice(0, 500);
-    if (line) result.push({ start, end, text: line });
+    const cleanWords: Word[] = [];
+    if (Array.isArray(words)) {
+      for (const entry of words.slice(0, 400)) {
+        const { start: from, end: to, word } = (entry ?? {}) as Record<string, unknown>;
+        if (typeof from !== "number" || typeof to !== "number" || typeof word !== "string" || !Number.isFinite(from) || !Number.isFinite(to) || to <= from || from < 0) continue;
+        const clean = Array.from(word).filter((ch) => ch.charCodeAt(0) >= 32).join("").trim().slice(0, 60);
+        if (clean) cleanWords.push({ start: from, end: to, word: clean });
+      }
+    }
+    if (line) result.push({ start, end, text: line, words: cleanWords });
   }
   return result;
 }

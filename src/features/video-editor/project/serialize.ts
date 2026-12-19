@@ -138,7 +138,7 @@ function parseTracks(value: unknown, media: SavedMedia[]): TimelineTracks {
 function parseCues(value: unknown): SubtitleCue[] {
   if (!Array.isArray(value)) return [];
   const cues: SubtitleCue[] = [];
-  for (const item of value.slice(0, 300)) {
+  for (const item of value.slice(0, 1500)) {
     if (!isObject(item) || typeof item.id !== "string" || typeof item.text !== "string" || item.text.length > 200) continue;
     const start = number(item.start, 0, 1800);
     const end = number(item.end, 0, 1800);

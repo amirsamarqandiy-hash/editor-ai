@@ -386,6 +386,7 @@
 
 /* ---------- Ko'rish oynasi ---------- */
 .ve-screen {
+  container-type: size;
   position: relative;
   display: flex;
   align-items: center;
@@ -1202,14 +1203,16 @@
 
 .ve-screen__subtitle {
   position: absolute;
-  right: 6%;
-  bottom: 7%;
-  left: 6%;
+  left: 50%;
+  max-width: 94%;
+  transform: translate(-50%, -100%);
   color: #fff;
+  font-size: 6.5cqmin;
   font-weight: var(--fw-bold);
+  line-height: 1.15;
   text-align: center;
-  text-shadow: 0 0 3px #000, 0 1px 3px #000;
-  white-space: pre-line;
+  text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 8px #000;
+  white-space: nowrap; /* ekranda faqat bitta qator */
   pointer-events: none;
 }
 
