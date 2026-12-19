@@ -3,6 +3,7 @@ import type { TranslationKey } from "../../../i18n/uz";
 import { outputSize } from "../exportSize";
 import { subtitleAnchor } from "../subtitles/placement";
 import { layoutTrack, findAt } from "../timeline/timelineMath";
+import { chainFor, type EffectInstance } from "../effects/types";
 import { AUDIO_TRACKS, TRACKS, type ExportSettings, type MediaItem, type Ratio, type SubtitleCue, type SubtitleStyle, type TimelineTracks } from "../types";
 
 /*
@@ -24,6 +25,7 @@ export type ExportRequest = {
   settings: ExportSettings;
   subtitles: SubtitleCue[];
   subtitleStyle: SubtitleStyle;
+  effects: readonly EffectInstance[];
 };
 
 const API = "/api/export";
@@ -76,7 +78,7 @@ export function useExport() {
   }, [release]);
 
   const start = useCallback(
-    async ({ tracks, mediaById, ratio, settings, subtitles, subtitleStyle }: ExportRequest) => {
+    async ({ tracks, mediaById, ratio, settings, subtitles, subtitleStyle, effects }: ExportRequest) => {
       release();
       const abort = new AbortController();
       controller.current = abort;
@@ -95,6 +97,8 @@ export function useExport() {
 
         const clips = (list: TimelineTracks["video"]) =>
           list.map((clip) => ({ file: ids.indexOf(clip.mediaId), in: clip.inPoint, out: clip.outPoint, volume: clip.volume }));
+        // Effektlar faqat video kliplarga: butun videoga qo'llanganlar + shu klipnikilar, ro'yxat tartibida
+        const videoClips = tracks.video.map((clip, index) => ({ ...clips([clip])[0], effects: chainFor(effects, tracks.video[index].id) }));
         await request(`/jobs/${id}/start`, {
           method: "POST",
           headers: json,
@@ -103,7 +107,7 @@ export function useExport() {
             ...outputSize(settings.resolution, ratio),
             fps: settings.fps,
             quality: settings.quality,
-            video: clips(tracks.video),
+            video: videoClips,
             audio: AUDIO_TRACKS.map((track) => clips(tracks[track])),
             subtitleStyle,
             subtitles: subtitles.map(({ start, end, text }) => {

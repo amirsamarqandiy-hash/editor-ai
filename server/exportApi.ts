@@ -15,6 +15,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Transform } from "node:stream";
+import { chainFilter, parseChain } from "./effectsFfmpeg.ts";
+import type { ChainItem } from "../src/features/video-editor/effects/catalog.ts";
 import { pipeline } from "node:stream/promises";
 
 const ROOT = join(tmpdir(), "editora-export");
@@ -38,7 +40,7 @@ type Job = {
   size?: number;
 };
 
-type ClipSpec = { file: number; in: number; out: number; volume: number };
+type ClipSpec = { file: number; in: number; out: number; volume: number; effects: ChainItem[] };
 type SubStyle = { preset: "plain" | "pop" | "box" | "glow"; color: string };
 type CueSpec = { start: number; end: number; text: string; /** Pastki cheti: kadr balandligining ulushi */ y?: number };
 type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[]; subStyle: SubStyle };
@@ -89,7 +91,13 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
       const start = num(item.in, 0, 86400);
       const end = num(item.out, start + 0.05, 86400);
       if (!Number.isInteger(file)) throw new ApiError(400, "bad-request");
-      return { file, in: start, out: end, volume: num(item.volume, 0, 1) };
+      let effects: ChainItem[];
+      try {
+        effects = parseChain(item.effects);
+      } catch {
+        throw new ApiError(400, "bad-request");
+      }
+      return { file, in: start, out: end, volume: num(item.volume, 0, 1), effects };
     });
   const audioLanes = (value: unknown): unknown[] => {
     if (!Array.isArray(value) || value.length > 3) throw new ApiError(400, "bad-request");
@@ -259,7 +267,7 @@ async function render(job: Job, spec: Spec, ffmpeg: string, ffprobe: string) {
       ...(info.hasAudio ? [] : silence),
       "-map", "0:v:0",
       "-map", info.hasAudio ? "0:a:0" : "1:a:0",
-      "-vf", fit,
+      "-vf", clip.effects.length ? `${fit},${chainFilter(clip.effects, w, h)}` : fit,
       "-af", `volume=${clip.volume.toFixed(3)},aresample=48000,apad`,
       ...videoCodec, ...pcm,
       "-t", seconds.toFixed(3),

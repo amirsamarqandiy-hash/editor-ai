@@ -13,6 +13,9 @@ import { MediaLibrary } from "./components/MediaLibrary";
 import { PreviewPlayer } from "./components/PreviewPlayer";
 import { SubtitlePanel } from "./components/SubtitlePanel";
 import { useAutoSubtitles } from "./subtitles/useAutoSubtitles";
+import type { ChainItem } from "./effects/catalog";
+import { AppliedEffects } from "./effects/AppliedEffects";
+import { EffectsLibrary } from "./effects/EffectsLibrary";
 import { Timeline } from "./components/Timeline";
 import { useExport } from "./export/useExport";
 import { AUDIO_ACCEPT, VIDEO_ACCEPT } from "./media/validateFile";
@@ -30,7 +33,7 @@ import "./video-editor.css";
  * Haqiqiy MP4 eksport — 6-bosqich, AI montaj — 8-bosqichda.
  */
 
-type MobileTab = "media" | "timeline" | "ai";
+type MobileTab = "media" | "timeline" | "ai" | "effects";
 
 export function VideoEditorPage() {
   const { t } = useI18n();
@@ -38,13 +41,16 @@ export function VideoEditorPage() {
   const library = useMediaLibrary();
   const [history, dispatch] = useReducer(timelineReducer, undefined, initialHistory);
   const [store] = useState(createPlaybackStore);
-  const tracks = history.present;
+  const tracks = history.present.tracks;
+  const effects = history.present.effects;
   const exporter = useExport();
   const [subtitlesOn, setSubtitlesOn] = useState(false);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
   const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>(DEFAULT_SUBTITLE_STYLE);
   const activeCues = subtitlesOn ? cues : [];
   const autoSubs = useAutoSubtitles(library.media, tracks);
+  const [trialFx, setTrialFx] = useState<ChainItem | null>(null);
+  const [leftTab, setLeftTab] = useState<"media" | "effects">("media");
 
   const [projectName, setProjectName] = useState("");
   const [ratio, setRatio] = useState<Ratio>("16:9");
@@ -60,11 +66,11 @@ export function VideoEditorPage() {
 
   // ---------- Saqlash va ochish ----------
   const { restore } = library;
-  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks }), [ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks]);
+  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks, effects }), [ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks, effects]);
   const onProjectLoaded = useCallback(
     (loaded: LoadedVideoProject) => {
       restore(loaded.media);
-      dispatch({ type: "load", tracks: loaded.state.tracks });
+      dispatch({ type: "load", tracks: loaded.state.tracks, effects: loaded.state.effects });
       setProjectName(loaded.name);
       setRatio(loaded.state.ratio);
       setExportSettings(loaded.state.exportSettings);
@@ -243,7 +249,7 @@ export function VideoEditorPage() {
   );
 
   const preview = (
-    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} subtitleStyle={subtitleStyle} />
+    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} subtitleStyle={subtitleStyle} effects={effects} trial={trialFx} />
   );
 
   const timeline = (
@@ -271,11 +277,25 @@ export function VideoEditorPage() {
 
   const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
 
+  const selectedVideoIndex = activeClipId ? tracks.video.findIndex((clip) => clip.id === activeClipId) : -1;
+  const effectsPanel = (
+    <EffectsLibrary
+      selectedClipId={selectedVideoIndex >= 0 ? activeClipId : null}
+      selectedClipLabel={selectedVideoIndex >= 0 ? t("fx.clipN", { n: selectedVideoIndex + 1 }) : undefined}
+      hasTimeline={tracks.video.length > 0}
+      trial={trialFx}
+      onTrial={setTrialFx}
+      onApply={(effectId, params, scope) => dispatch({ type: "effectAdd", effect: { id: crypto.randomUUID(), effectId, params, scope, enabled: true } })}
+    />
+  );
+  const appliedPanel = <AppliedEffects effects={effects} videoClips={tracks.video} dispatch={dispatch} />;
+
   const subtitlePanel = <SubtitlePanel enabled={subtitlesOn} onEnabled={setSubtitlesOn} cues={cues} onCues={setCues} store={store} auto={autoSubs} subtitleStyle={subtitleStyle} onSubtitleStyle={setSubtitleStyle} />;
 
-  const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles"; count?: number }> = [
+  const mobileTabs: Array<{ id: MobileTab; label: string; icon: "folder" | "film" | "sparkles" | "palette"; count?: number }> = [
     { id: "media", label: t("editor.tab.media"), icon: "folder", count: library.media.length },
     { id: "timeline", label: t("editor.tab.timeline"), icon: "film", count: Object.values(tracks).reduce((sum, clips) => sum + clips.length, 0) },
+    { id: "effects", label: t("fx.tab"), icon: "palette", count: effects.length },
     { id: "ai", label: t("editor.tab.ai"), icon: "sparkles" },
   ];
 
@@ -350,7 +370,8 @@ export function VideoEditorPage() {
 
       {isMobile ? (
         <div className="ve-mobile">
-          <div className="ve-mobile__preview">{preview}</div>
+          {/* Media bo'limida ko'rish oynasi kerak emas: u faqat fayllar ro'yxati */}
+          {mobileTab !== "media" && <div className="ve-mobile__preview">{preview}</div>}
           <div className="ve-mobile__tabs" role="tablist" aria-label={t("editor.sections")}>
             {mobileTabs.map((tab) => (
               <button
@@ -378,18 +399,35 @@ export function VideoEditorPage() {
                 {subtitlePanel}
               </>
             )}
+            {mobileTab === "effects" && (
+              <>
+                {appliedPanel}
+                {effectsPanel}
+              </>
+            )}
             {mobileTab === "ai" && aiPanel}
           </div>
         </div>
       ) : (
         <div className="ve-workspace">
-          <div className="ve-col ve-col--left">{mediaPanel}</div>
+          <div className="ve-col ve-col--left">
+            <div className="segmented ve-left-tabs" role="group" aria-label={t("editor.sections")}>
+              <button type="button" aria-pressed={leftTab === "media"} onClick={() => setLeftTab("media")}>
+                {t("editor.tab.media")}
+              </button>
+              <button type="button" aria-pressed={leftTab === "effects"} onClick={() => setLeftTab("effects")}>
+                {t("fx.tab")}
+              </button>
+            </div>
+            {leftTab === "media" ? mediaPanel : effectsPanel}
+          </div>
           <div className="ve-col ve-col--center">
             {preview}
             {timeline}
           </div>
           <div className="ve-col ve-col--right">
             {inspector}
+            {appliedPanel}
             {subtitlePanel}
             {aiPanel}
           </div>
@@ -421,7 +459,7 @@ export function VideoEditorPage() {
         exporter={exporter}
         onStart={() => {
           store.setPlaying(false);
-          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues, subtitleStyle });
+          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues, subtitleStyle, effects });
         }}
       />
 

@@ -714,6 +714,17 @@
   background: var(--cyan);
 }
 
+.ve-tl-playhead__grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -11px;
+  width: 24px;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
 .ve-timeline__hint {
   margin-top: var(--space-3);
 }
@@ -985,10 +996,6 @@
   background: var(--bg-0);
 }
 
-/* Bo'sh holatda ko'rish oynasi yopishib turmaydi — joyni egallamasligi uchun */
-.ve-mobile__preview:has(.ve-screen--empty) {
-  position: static;
-}
 
 .ve-mobile__preview .ve-panel {
   padding: var(--space-2);
@@ -1009,9 +1016,36 @@
   height: 34dvh;
 }
 
+/* Telefonda video hali yo'q bo'lsa ham ko'rish oynasi loyiha nisbatida doim turadi */
 .ve-mobile__preview .ve-screen--empty {
+  overflow: hidden;
   min-height: 0;
-  height: auto;
+  max-height: 34dvh;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: #000;
+}
+
+/* Tor (9:16) oynada faqat belgi va sarlavha sig'adi */
+.ve-mobile__preview .ve-screen--empty.ve-screen--9x16 .ds-state__text,
+.ve-mobile__preview .ve-screen--empty.ve-screen--9x16 .ds-state__action {
+  display: none;
+}
+
+.ve-mobile__preview .ve-screen--empty.ve-screen--9x16,
+.ve-mobile__preview .ve-screen--empty.ve-screen--1x1 {
+  width: auto;
+  height: 34dvh;
+  margin-inline: auto;
+}
+
+.ve-mobile__preview .ve-screen--empty.ve-screen--9x16 {
+  aspect-ratio: 9 / 16;
+}
+
+.ve-mobile__preview .ve-screen--empty.ve-screen--1x1 {
+  aspect-ratio: 1 / 1;
 }
 
 .ve-mobile__preview .ve-transport {
@@ -1454,4 +1488,247 @@
 .ve-subs__color[aria-pressed="true"] {
   border-color: var(--text-1);
   box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--text-1);
+}
+
+/* ---------- Effektlar: jonli ko'rinish qatlami ---------- */
+.ve-screen__fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Video ovozi va kadri ishlashda davom etadi, faqat ko'rinmaydi (dekodlash to'xtamasligi uchun display:none emas) */
+.ve-screen video.is-under-fx {
+  opacity: 0;
+}
+
+/* ---------- Effektlar kutubxonasi ---------- */
+.ve-left-tabs {
+  margin-bottom: var(--space-3);
+}
+
+.ve-fx {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ve-fx .ve-panel__head {
+  margin-bottom: 0;
+}
+
+.ve-fx__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ve-fx__cats button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 99px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.ve-fx__cats button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+
+.ve-fx__group-title {
+  margin: var(--space-2) 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ve-fx__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 10px 8px;
+}
+
+.ve-fx__card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.ve-fx__tile {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: #111;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.ve-fx__card:hover .ve-fx__tile,
+.ve-fx__card:focus-visible .ve-fx__tile {
+  border-color: var(--border-strong);
+  transform: scale(1.03);
+}
+
+.ve-fx__card.is-trial .ve-fx__tile {
+  border-color: var(--accent);
+}
+
+.ve-fx__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ve-fx__id {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
+.ve-fx__name {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ve-fx__card.is-planned .ve-fx__name {
+  color: var(--text-3);
+}
+
+.ve-fx__soon {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.65);
+  color: var(--text-2);
+  font-size: 8px;
+  line-height: 15px;
+}
+
+.ve-fx__empty,
+.ve-fx__hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.ve-fx__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ve-fx__big {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #000;
+}
+
+.ve-fx__facts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.ve-fx__param {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-fx__param input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+/* Qo'llangan effektlar */
+.ve-fx-applied__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ve-fx-applied__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--bg-3);
+}
+
+.ve-fx-applied__item.is-off {
+  opacity: 0.6;
+}
+
+.ve-fx-applied__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ve-fx-applied__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.ve-fx-applied__toggle input {
+  accent-color: var(--accent);
+}
+
+.ve-fx-applied__toggle strong {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+}
+
+.ve-fx-applied__scope {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--bg-4);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
 }

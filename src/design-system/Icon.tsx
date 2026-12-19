@@ -21,6 +21,7 @@ const paths = {
   chevronLeft: "M15 5l-7 7 7 7",
   chevronRight: "M9 5l7 7-7 7",
   chevronDown: "M5 9l7 7 7-7",
+  chevronUp: "M5 15l7-7 7 7",
   play: "M7 4.5v15l12.5-7.5z",
   pause: "M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z",
   music: "M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",

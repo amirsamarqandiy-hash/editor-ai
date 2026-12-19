@@ -1,5 +1,6 @@
 import { MIN_CLIP_DURATION, TRACKS, type Clip, type TimelineTracks, type Track } from "../types";
 import { clamp } from "./timelineMath";
+import type { EffectInstance } from "../effects/types";
 
 /*
  * Timeline holati va o'zgarishlar tarixi (bekor qilish / qaytarish).
@@ -9,11 +10,25 @@ import { clamp } from "./timelineMath";
 
 const HISTORY_LIMIT = 100;
 
+/** Tarixda saqlanadigan hujjat: kliplar va ularga qo'llangan effektlar (ikkalasi ham Ctrl+Z bilan qaytariladi). */
+export type EditorDoc = { tracks: TimelineTracks; effects: EffectInstance[] };
+
 export type TimelineHistory = {
-  past: TimelineTracks[];
-  present: TimelineTracks;
-  future: TimelineTracks[];
+  past: EditorDoc[];
+  present: EditorDoc;
+  future: EditorDoc[];
+  /** Ketma-ket bir xil parametrni surish (slayder) tarixda bitta qadam bo'lishi uchun. */
+  lastKey?: string;
 };
+
+export type EffectAction =
+  | { type: "effectAdd"; effect: EffectInstance }
+  /** Bir nechta effektni bitta qadam bilan qo'shish (AI rejasi). */
+  | { type: "effectAddMany"; effects: EffectInstance[] }
+  | { type: "effectParams"; id: string; params: Record<string, number> }
+  | { type: "effectToggle"; id: string }
+  | { type: "effectRemove"; id: string }
+  | { type: "effectMove"; id: string; direction: -1 | 1 };
 
 export type TimelineAction =
   | { type: "add"; track: Track; clip: Clip; beforeClipId?: string }
@@ -26,16 +41,17 @@ export type TimelineAction =
   | { type: "duplicate"; clipId: string; newId: string }
   | { type: "volume"; clipId: string; volume: number }
   /** Saqlangan loyihani ochish: tarix tozalanadi. */
-  | { type: "load"; tracks: TimelineTracks }
+  | { type: "load"; tracks: TimelineTracks; effects?: EffectInstance[] }
   /** Butun timeline'ni almashtirish (AI montaj). Bitta amal sifatida tarixga yoziladi: Ctrl+Z bilan qaytariladi. */
   | { type: "set"; tracks: TimelineTracks }
   | { type: "undo" }
-  | { type: "redo" };
+  | { type: "redo" }
+  | EffectAction;
 
 export const EMPTY_TRACKS: TimelineTracks = { video: [], audio1: [], audio2: [], audio3: [] };
 
 export function initialHistory(): TimelineHistory {
-  return { past: [], present: EMPTY_TRACKS, future: [] };
+  return { past: [], present: { tracks: EMPTY_TRACKS, effects: [] }, future: [] };
 }
 
 export function findClip(tracks: TimelineTracks, clipId: string): { track: Track; index: number; clip: Clip } | null {
@@ -126,15 +142,62 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
     }
     case "set":
       return action.tracks;
-    case "load":
-    case "undo":
-    case "redo":
+    default:
       return tracks;
   }
 }
 
+const clipIds = (tracks: TimelineTracks) => new Set(TRACKS.flatMap((track) => tracks[track].map((clip) => clip.id)));
+
+/** Klip o'chirilsa, unga bog'langan effektlar ham olib tashlanadi; bo'linsa yoki nusxalansa, yangi bo'lakka ham o'tadi. */
+function syncEffects(effects: EffectInstance[], action: TimelineAction, tracks: TimelineTracks): EffectInstance[] {
+  let next = effects;
+  if ((action.type === "split" || action.type === "duplicate") && tracks !== undefined) {
+    const copies = effects
+      .filter((effect) => effect.scope.kind === "clip" && effect.scope.clipId === action.clipId)
+      .map((effect) => ({ ...effect, id: crypto.randomUUID(), scope: { kind: "clip" as const, clipId: action.newId } }));
+    if (copies.length) next = [...next, ...copies];
+  }
+  const alive = clipIds(tracks);
+  const kept = next.filter((effect) => effect.scope.kind === "all" || alive.has(effect.scope.clipId));
+  return kept.length === next.length ? next : kept;
+}
+
+function applyEffect(effects: EffectInstance[], action: EffectAction): EffectInstance[] {
+  const index = "id" in action ? effects.findIndex((effect) => effect.id === action.id) : -1;
+  switch (action.type) {
+    case "effectAdd":
+      return [...effects, action.effect];
+    case "effectAddMany":
+      return action.effects.length ? [...effects, ...action.effects] : effects;
+    case "effectParams": {
+      if (index < 0) return effects;
+      const list = [...effects];
+      list[index] = { ...list[index], params: { ...list[index].params, ...action.params } };
+      return list;
+    }
+    case "effectToggle": {
+      if (index < 0) return effects;
+      const list = [...effects];
+      list[index] = { ...list[index], enabled: !list[index].enabled };
+      return list;
+    }
+    case "effectRemove":
+      return index < 0 ? effects : effects.filter((effect) => effect.id !== action.id);
+    case "effectMove": {
+      const target = index + action.direction;
+      if (index < 0 || target < 0 || target >= effects.length) return effects;
+      const list = [...effects];
+      [list[index], list[target]] = [list[target], list[index]];
+      return list;
+    }
+  }
+}
+
+const isEffectAction = (action: TimelineAction): action is EffectAction => action.type.startsWith("effect");
+
 export function timelineReducer(state: TimelineHistory, action: TimelineAction): TimelineHistory {
-  if (action.type === "load") return { past: [], present: action.tracks, future: [] };
+  if (action.type === "load") return { past: [], present: { tracks: action.tracks, effects: syncEffects(action.effects ?? [], action, action.tracks) }, future: [] };
   if (action.type === "undo") {
     if (state.past.length === 0) return state;
     return {
@@ -154,14 +217,30 @@ export function timelineReducer(state: TimelineHistory, action: TimelineAction):
   if (action.type === "removeMedia") {
     // Fayl kutubxonadan butunlay olib tashlanganda, uni tarixdan ham tozalaymiz:
     // aks holda "bekor qilish" mavjud bo'lmagan faylga ishora qiluvchi klipni qaytarib qo'yardi.
-    const purge = (tracks: TimelineTracks) => apply(tracks, action);
+    const purge = (doc: EditorDoc): EditorDoc => {
+      const tracks = apply(doc.tracks, action);
+      return tracks === doc.tracks ? doc : { tracks, effects: syncEffects(doc.effects, action, tracks) };
+    };
     return { past: state.past.map(purge), present: purge(state.present), future: state.future.map(purge) };
   }
-  const next = apply(state.present, action);
-  if (next === state.present) return state;
+
+  let next: EditorDoc;
+  if (isEffectAction(action)) {
+    const effects = applyEffect(state.present.effects, action);
+    if (effects === state.present.effects) return state;
+    next = { ...state.present, effects };
+  } else {
+    const tracks = apply(state.present.tracks, action);
+    if (tracks === state.present.tracks) return state;
+    next = { tracks, effects: syncEffects(state.present.effects, action, tracks) };
+  }
+  // Slayderni surish: bir xil effekt parametrining ketma-ket o'zgarishi bitta qadam
+  const key = action.type === "effectParams" ? `params:${action.id}` : undefined;
+  if (key && key === state.lastKey) return { ...state, present: next, future: [] };
   return {
     past: [...state.past, state.present].slice(-HISTORY_LIMIT),
     present: next,
     future: [],
+    lastKey: key,
   };
 }

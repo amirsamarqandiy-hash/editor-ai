@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Icon, IconButton, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
 import { findAt, formatTime, layoutTrack, type PlacedClip } from "../timeline/timelineMath";
 import { subtitleAnchor } from "../subtitles/placement";
+import type { ChainItem } from "../effects/catalog";
+import { FxLayer } from "../effects/FxLayer";
+import { chainFor, type EffectInstance } from "../effects/types";
 import { AUDIO_TRACKS, type MediaItem, type Ratio, type SubtitleCue, type SubtitleStyle, type TimelineTracks } from "../types";
 
 type PreviewPlayerProps = {
@@ -17,6 +20,9 @@ type PreviewPlayerProps = {
   onOpenImport: () => void;
   subtitles: SubtitleCue[];
   subtitleStyle: SubtitleStyle;
+  effects: readonly EffectInstance[];
+  /** "Videomda sinash": hali qo'llanmagan, faqat ko'rinishda butun videoga qo'yiladigan effekt. */
+  trial?: ChainItem | null;
 };
 
 /**
@@ -24,7 +30,7 @@ type PreviewPlayerProps = {
  * Bitta "soat" (vaqt) bor, video va audio elementlari unga moslashtiriladi.
  * Video hali yuklanmagan bo'lsa, soat kutib turadi — sakrab ketmaydi.
  */
-export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles, subtitleStyle }: PreviewPlayerProps) {
+export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles, subtitleStyle, effects, trial }: PreviewPlayerProps) {
   const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRefs = useRef<(HTMLAudioElement | null)[]>([]);
@@ -37,6 +43,12 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
   const activeVideo = hasTimeline ? findAt(videoLayout, Math.min(time, total - 0.001)) : null;
 
   const activeMedia = activeVideo ? mediaById.get(activeVideo.clip.mediaId) : undefined;
+  // Shu paytdagi klip uchun effektlar zanjiri (FxLayer uni har kadrda ref orqali o'qiydi)
+  const baseChain = activeVideo ? chainFor(effects, activeVideo.clip.id) : [];
+  const fxChain = activeVideo && trial ? [...baseChain, trial] : baseChain;
+  const [fxBroken, setFxBroken] = useState(false);
+  const onFxUnavailable = useCallback(() => setFxBroken(true), []);
+  const showFx = fxChain.length > 0 && !fxBroken;
   const cue = subtitles.find((item) => time >= item.start && time < item.end && item.text.trim());
 
   /** Bitta media elementni berilgan vaqtga moslaydi. Qaysi klip o'ynayotganini qaytaradi. */
@@ -145,7 +157,7 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
             )}
           </div>
         ) : (
-          <div className="ve-screen ve-screen--empty">
+          <div className={cx("ve-screen ve-screen--empty", `ve-screen--${ratio.replace(":", "x")}`)}>
             <EmptyState compact icon="play" title={t("preview.emptyTitle")} description={t("preview.emptyText")} action={
               <button type="button" className="ds-btn ds-btn--primary ds-btn--sm" onClick={onOpenImport}>
                 <Icon name="upload" size={16} />
@@ -165,7 +177,8 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
         <span className="ve-panel__sub ve-ellipsis">{t("preview.timeline")}</span>
       </div>
       <div className={screenClass} onClick={togglePlay}>
-        <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden")} />
+        <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden", showFx && "is-under-fx")} />
+        {showFx && activeVideo && <FxLayer video={videoRef} chain={fxChain} localTime={Math.max(0, time - activeVideo.start)} onUnavailable={onFxUnavailable} />}
         {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
         {cue && (
           <span

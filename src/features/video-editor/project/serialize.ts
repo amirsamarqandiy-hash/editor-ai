@@ -16,6 +16,8 @@ import {
   type TimelineTracks,
 } from "../types";
 import { EMPTY_TRACKS } from "../timeline/timelineReducer";
+import { cleanParams, getEffect } from "../effects/catalog";
+import type { EffectInstance } from "../effects/types";
 import { isObject, MEDIA_ID, MIME, number } from "../../projects/validate";
 
 /*
@@ -47,6 +49,7 @@ export type VideoProjectData = {
   subtitleStyle: SubtitleStyle;
   cues: SubtitleCue[];
   tracks: TimelineTracks;
+  effects: EffectInstance[];
   media: SavedMedia[];
 };
 
@@ -139,6 +142,20 @@ function parseTracks(value: unknown, media: SavedMedia[]): TimelineTracks {
   return tracks;
 }
 
+/** Effektlar: noma'lum ID tashlanadi, parametrlar chegaraga keltiriladi (eski loyihalarda maydon yo'q — bo'sh ro'yxat). */
+function parseEffects(value: unknown): EffectInstance[] {
+  if (!Array.isArray(value)) return [];
+  const result: EffectInstance[] = [];
+  for (const item of value.slice(0, 200)) {
+    if (!isObject(item) || typeof item.id !== "string" || typeof item.effectId !== "number" || !isObject(item.scope)) continue;
+    const effect = getEffect(item.effectId);
+    if (!effect || effect.status !== "ready") continue;
+    const scope = item.scope.kind === "clip" && typeof item.scope.clipId === "string" ? { kind: "clip" as const, clipId: item.scope.clipId } : { kind: "all" as const };
+    result.push({ id: item.id.slice(0, 64), effectId: effect.id, scope, params: cleanParams(effect, item.params), enabled: item.enabled !== false });
+  }
+  return result;
+}
+
 /** Eski loyihalarda bu maydon yo'q: standart ko'rinish olinadi. */
 function parseSubtitleStyle(value: unknown): SubtitleStyle {
   if (!isObject(value)) return DEFAULT_SUBTITLE_STYLE;
@@ -174,6 +191,7 @@ export function parseProjectData(raw: unknown): (VideoProjectState & { media: Sa
     subtitleStyle: parseSubtitleStyle(raw.subtitleStyle),
     cues: parseCues(raw.cues),
     tracks: parseTracks(raw.tracks, media),
+    effects: parseEffects(raw.effects),
     media,
   };
 }

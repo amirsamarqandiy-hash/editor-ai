@@ -75,6 +75,8 @@ export function Timeline({
   const [trim, setTrim] = useState<{ clipId: string; inPoint: number; outPoint: number } | null>(null);
   const trimDrag = useRef<TrimDrag | null>(null);
   const scrubbing = useRef(false);
+  const scrubX = useRef(0);
+  const scrubFrame = useRef(0);
 
   // Qisqartirish paytida klipni vaqtincha yangi o'lchamda ko'rsatish
   const viewTracks = useMemo<TimelineTracks>(() => {
@@ -99,19 +101,48 @@ export function Timeline({
     return clamp((clientX - rect.left + el.scrollLeft - LABEL_WIDTH) / zoom, 0, total);
   }
 
-  // ---------- Playhead'ni surish (vaqt shkalasi) ----------
-  function onRulerPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+  // ---------- Playhead'ni surish (vaqt shkalasi yoki chiziqning o'zi) ----------
+  // Barmoq/sichqoncha timeline chetiga yetsa, timeline o'zi suriladi — shu bilan videoning oxirigacha borish mumkin.
+  function autoScroll() {
+    const el = scrollRef.current;
+    if (!el || !scrubbing.current) return;
+    const rect = el.getBoundingClientRect();
+    const zone = Math.min(60, rect.width * 0.15);
+    const left = rect.left + LABEL_WIDTH;
+    let speed = 0;
+    if (scrubX.current > rect.right - zone) speed = Math.min(1, (scrubX.current - (rect.right - zone)) / zone);
+    else if (scrubX.current < left + zone) speed = -Math.min(1, (left + zone - scrubX.current) / zone);
+    // Video oxiri allaqachon ko'rinib tursa, bo'sh joyga surib ketmaslik
+    if (speed > 0 && LABEL_WIDTH + total * zoom < el.scrollLeft + rect.width - zone) speed = 0;
+    if (speed !== 0) {
+      const before = el.scrollLeft;
+      el.scrollLeft = before + speed * 18;
+      if (el.scrollLeft !== before) store.setTime(timeFromPointer(scrubX.current));
+    }
+    scrubFrame.current = requestAnimationFrame(autoScroll);
+  }
+  function onScrubStart(event: ReactPointerEvent<HTMLElement>) {
+    event.stopPropagation();
+    event.preventDefault();
     scrubbing.current = true;
+    scrubX.current = event.clientX;
     capturePointer(event);
     store.setPlaying(false);
     store.setTime(timeFromPointer(event.clientX));
+    cancelAnimationFrame(scrubFrame.current);
+    scrubFrame.current = requestAnimationFrame(autoScroll);
   }
-  function onRulerPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (scrubbing.current) store.setTime(timeFromPointer(event.clientX));
+  function onScrubMove(event: ReactPointerEvent<HTMLElement>) {
+    if (!scrubbing.current) return;
+    scrubX.current = event.clientX;
+    store.setTime(timeFromPointer(event.clientX));
   }
-  function onRulerPointerUp() {
+  function onScrubEnd() {
     scrubbing.current = false;
+    cancelAnimationFrame(scrubFrame.current);
   }
+  useEffect(() => () => cancelAnimationFrame(scrubFrame.current), []);
+  const scrubHandlers = { onPointerDown: onScrubStart, onPointerMove: onScrubMove, onPointerUp: onScrubEnd, onPointerCancel: onScrubEnd };
 
   // ---------- Klip chetini sudrab qisqartirish ----------
   function onTrimStart(event: ReactPointerEvent<HTMLSpanElement>, clip: Clip, edge: "in" | "out") {
@@ -289,10 +320,7 @@ export function Timeline({
         <div className="ve-tl-inner" style={{ width: width + LABEL_WIDTH }}>
           <div
             className="ve-tl-ruler"
-            onPointerDown={onRulerPointerDown}
-            onPointerMove={onRulerPointerMove}
-            onPointerUp={onRulerPointerUp}
-            onPointerCancel={onRulerPointerUp}
+            {...scrubHandlers}
             onClick={(event) => event.stopPropagation()}
           >
             <span className="ve-tl-ruler__corner" />
@@ -330,7 +358,7 @@ export function Timeline({
               </div>
             </div>
           )}
-          <Playhead store={store} zoom={zoom} scrollRef={scrollRef} visible={total > 0} />
+          <Playhead store={store} zoom={zoom} scrollRef={scrollRef} visible={total > 0} grip={scrubHandlers} label={t("timeline.playhead")} />
         </div>
       </div>
       <p className="ve-muted ve-timeline__hint">{t("timeline.hint")}</p>
@@ -340,7 +368,16 @@ export function Timeline({
 
 export const LABEL_WIDTH = 84;
 
-function Playhead({ store, zoom, scrollRef, visible }: { store: PlaybackStore; zoom: number; scrollRef: RefObject<HTMLDivElement | null>; visible: boolean }) {
+type GripHandlers = {
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+  onPointerCancel: () => void;
+};
+
+type PlayheadProps = { store: PlaybackStore; zoom: number; scrollRef: RefObject<HTMLDivElement | null>; visible: boolean; grip: GripHandlers; label: string };
+
+function Playhead({ store, zoom, scrollRef, visible, grip, label }: PlayheadProps) {
   const time = usePlaybackTime(store);
   const playing = usePlaying(store);
   const x = LABEL_WIDTH + time * zoom;
@@ -354,5 +391,10 @@ function Playhead({ store, zoom, scrollRef, visible }: { store: PlaybackStore; z
   }, [playing, scrollRef, x]);
 
   if (!visible) return null;
-  return <span className="ve-tl-playhead" style={{ transform: `translateX(${x}px)` }} aria-hidden="true" />;
+  return (
+    <span className="ve-tl-playhead" style={{ transform: `translateX(${x}px)` }}>
+      {/* Chiziqni ushlab sudrash uchun keng (barmoqqa qulay) tutqich */}
+      <span className="ve-tl-playhead__grip" title={label} aria-hidden="true" onClick={(event) => event.stopPropagation()} {...grip} />
+    </span>
+  );
 }
