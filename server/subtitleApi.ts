@@ -51,13 +51,24 @@ const scriptPath = () => join(process.cwd(), "tools", "whisper", "transcribe.py"
 
 /** Yuklab olingan modellar (papka nomidan: models--Systran--faster-whisper-<nom>). */
 function installedModels(): string[] {
+  const found: string[] = [];
   try {
-    return readdirSync(MODELS_DIR)
-      .map((name) => /^models--Systran--faster-whisper-([a-z.-]+)$/.exec(name)?.[1])
-      .filter((name): name is string => Boolean(name));
+    for (const name of readdirSync(MODELS_DIR)) {
+      const match = /^models--Systran--faster-whisper-([a-z.-]+)$/.exec(name);
+      if (match) found.push(match[1]);
+    }
   } catch {
-    return [];
+    return found;
   }
+  // Qo'shimcha (masalan, o'zbekchaga moslangan) modellar: custom/<nom>/model.bin
+  try {
+    for (const name of readdirSync(join(MODELS_DIR, "custom"))) {
+      if (/^[a-z0-9.-]{2,20}$/.test(name) && existsSync(join(MODELS_DIR, "custom", name, "model.bin"))) found.push(name);
+    }
+  } catch {
+    // custom papkasi yo'q
+  }
+  return found;
 }
 
 async function isWav(file: string): Promise<boolean> {
@@ -158,7 +169,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string, q
     if (!ready || !python) throw new ApiError(503, "whisper-missing");
     const language = query.get("language") ?? "auto";
     const model = query.get("model") ?? "base";
-    if (!LANGUAGES.has(language) || !/^[a-z.-]{2,20}$/.test(model)) throw new ApiError(400, "bad-request");
+    if (!LANGUAGES.has(language) || !/^[a-z0-9.-]{2,20}$/.test(model)) throw new ApiError(400, "bad-request");
     if (!models.includes(model)) throw new ApiError(503, "model-missing");
     if ([...jobs.values()].some((job) => job.state === "running")) throw new ApiError(409, "busy");
     await Promise.all([...jobs.values()].map(discard));

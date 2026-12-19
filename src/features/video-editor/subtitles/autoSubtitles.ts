@@ -30,7 +30,9 @@ export type SubtitleMode = "words" | "lines";
 const HEADERS = { "x-editora": "1" };
 /** Aniqroq model bo'lsa, o'shani ishlatamiz (kuchsiz kompyuterda sekinroq, lekin xato kamroq). */
 const MODEL_ORDER = ["small", "base"];
-export const pickModel = (models: string[]) => MODEL_ORDER.find((name) => models.includes(name)) ?? "base";
+/** O'zbekcha uchun o'zbek tiliga qayta o'qitilgan model (bor bo'lsa) ancha aniqroq. */
+export const pickModel = (models: string[], language: string) =>
+  (language === "uz" && models.includes("uz-small") ? "uz-small" : MODEL_ORDER.find((name) => models.includes(name))) ?? "base";
 
 export async function whisperStatus(): Promise<{ ready: boolean; models: string[] } | null> {
   try {
@@ -190,7 +192,7 @@ export async function autoSubtitles(
 
   const status = await whisperStatus();
   if (!status || !status.ready) throw new SubtitleError("subtitles.err.missing");
-  const model = pickModel(status.models);
+  const model = pickModel(status.models, language);
 
   const bySource = new Map<string, Segment[]>();
   for (const [index, item] of sources.entries()) {
