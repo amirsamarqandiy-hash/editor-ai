@@ -11,8 +11,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@remotion/bundler": "4.0.550",
+    "@remotion/player": "4.0.550",
+    "@remotion/renderer": "4.0.550",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.550"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

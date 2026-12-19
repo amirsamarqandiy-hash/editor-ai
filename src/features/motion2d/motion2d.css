@@ -1,0 +1,170 @@
+/* 2D Motion Studio */
+.m2d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: var(--space-5, 20px);
+  align-items: start;
+}
+
+.m2d__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border-1);
+  border-radius: 16px;
+  background: var(--bg-1);
+}
+
+.m2d__player {
+  height: min(72dvh, 760px);
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+.m2d__note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.m2d__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.m2d__panel .ds-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.m2d__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m2d__label {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.m2d__templates {
+  display: grid;
+  gap: 8px;
+}
+
+.m2d__template {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.m2d__template span {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.m2d__template.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.m2d__template:disabled,
+.m2d__preset:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.m2d__presets {
+  display: flex;
+  gap: 8px;
+}
+
+.m2d__preset {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--border-2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.m2d__preset.is-active {
+  border-color: var(--text-1);
+}
+
+.m2d__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.m2d__color {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.m2d__color input {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.m2d__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.m2d__bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--bg-3);
+}
+
+.m2d__bar span {
+  display: block;
+  height: 100%;
+  background: var(--gradient-accent);
+  transition: width 0.4s ease;
+}
+
+.m2d__download {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .m2d {
+    grid-template-columns: 1fr;
+  }
+
+  .m2d__player {
+    height: min(60dvh, 620px);
+  }
+}

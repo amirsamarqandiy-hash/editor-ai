@@ -10,6 +10,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { DesignSystemPage } from "./pages/DesignSystemPage";
 import { VideoEditorPage } from "./features/video-editor/VideoEditorPage";
 import { MotionStudioPage } from "./features/motion-studio/MotionStudioPage";
+import { Motion2dPage } from "./features/motion2d/Motion2dPage";
 import { NavigationGuard } from "./features/projects/NavigationGuard";
 import { ProjectsPage } from "./features/projects/ProjectsPage";
 import "./pages/pages.css";
@@ -22,6 +23,8 @@ function CurrentPage({ route }: { route: RouteId }) {
       return <VideoEditorPage />;
     case "motion":
       return <MotionStudioPage />;
+    case "motion2d":
+      return <Motion2dPage />;
     case "projects":
       return <ProjectsPage />;
     case "templates":

@@ -1,7 +1,7 @@
 import type { IconName } from "../design-system";
 import type { TranslationKey } from "../i18n/uz";
 
-export type RouteId = "home" | "editor" | "motion" | "projects" | "templates" | "billing" | "settings" | "account" | "design";
+export type RouteId = "home" | "editor" | "motion" | "motion2d" | "projects" | "templates" | "billing" | "settings" | "account" | "design";
 
 export type NavGroup = "workspace" | "library" | "system";
 
@@ -21,6 +21,7 @@ export const ROUTES: RouteDef[] = [
   { id: "home", labelKey: "nav.home", icon: "home", group: "workspace", mobilePrimary: true },
   { id: "editor", labelKey: "nav.editor", shortLabelKey: "nav.editorShort", icon: "film", group: "workspace", mobilePrimary: true },
   { id: "motion", labelKey: "nav.motion", shortLabelKey: "nav.motionShort", icon: "cube", group: "workspace", mobilePrimary: true },
+  { id: "motion2d", labelKey: "nav.motion2d", shortLabelKey: "nav.motion2dShort", icon: "sparkles", group: "workspace" },
   { id: "projects", labelKey: "nav.projects", shortLabelKey: "nav.projectsShort", icon: "folder", group: "library", mobilePrimary: true },
   { id: "templates", labelKey: "nav.templates", icon: "template", group: "library" },
   { id: "billing", labelKey: "nav.billing", icon: "coins", group: "system" },
