@@ -185,7 +185,7 @@ async function callOpenAI(config: Config, agent: Agent, system: string, history:
         model: config.model,
         response_format: { type: "json_object" },
         max_completion_tokens: 700,
-        messages: [{ role: "system", content: system }, ...history.map((turn) => ({ role: turn.role, content: turn.text })), { role: "user", content: message }],
+        messages: [{ role: "system", content: system }, ...history.filter((turn) => turn.text.trim()).map((turn) => ({ role: turn.role, content: turn.text })), { role: "user", content: message }],
       }),
       signal: controller.signal,
     });
@@ -299,6 +299,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
 
     usage.tokens += result.tokens;
     await writeJsonFile(usageFile, usage);
+    // Model ba'zan bo'sh javob qaytaradi: tarixga yozilmaydi (keyingi javoblarni buzmasin), foydalanuvchiga halol aytiladi
+    if (!result.reply.trim() && result.actions.length === 0) throw new ApiError(502, "ai-empty");
 
     const known = new Set(memory.facts.map((fact) => fact.text.toLowerCase()));
     for (const text of result.remember) {

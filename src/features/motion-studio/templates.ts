@@ -7,6 +7,8 @@ export type MotionTemplate = {
   descKey: TranslationKey;
   /** Shu shablon qaysi rasmlardan foydalanadi. */
   slots: AssetSlot[];
+  /** Shablon foydalanuvchi videosi ustiga effekt qo'yadi. */
+  usesVideo?: boolean;
   headlineKey: TranslationKey;
   subtitleKey: TranslationKey;
   defaults: Pick<MotionSettings, "duration" | "ratio" | "camera" | "material">;
@@ -39,6 +41,16 @@ export const TEMPLATES: MotionTemplate[] = [
     headlineKey: "motion.sample.textHeadline",
     subtitleKey: "motion.sample.textSubtitle",
     defaults: { duration: 6, ratio: "9:16", camera: "static", material: "matte" },
+  },
+  {
+    id: "video-fx",
+    nameKey: "motion.template.video",
+    descKey: "motion.template.videoDesc",
+    slots: ["logo"],
+    usesVideo: true,
+    headlineKey: "motion.sample.videoHeadline",
+    subtitleKey: "motion.sample.videoSubtitle",
+    defaults: { duration: 6, ratio: "16:9", camera: "static", material: "glossy" },
   },
 ];
 

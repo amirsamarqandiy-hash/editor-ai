@@ -24,6 +24,11 @@ export function MotionPreview({ settings, assets }: Props) {
   const labelRef = useRef<HTMLSpanElement>(null);
   const timeRef = useRef(settings.duration * 0.85);
   const [playing, setPlaying] = useState(false);
+  // Video elementi ref orqali boshqariladi (props'dagi obyektni to'g'ridan-to'g'ri o'zgartirmaslik uchun)
+  const videoRef = useRef<HTMLVideoElement | undefined>(undefined);
+  useEffect(() => {
+    videoRef.current = assets.video;
+  }, [assets.video]);
 
   const { width, height } = canvasSize(settings.ratio, LONG_SIDE);
   const dpr = typeof window === "undefined" ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
@@ -35,6 +40,9 @@ export function MotionPreview({ settings, assets }: Props) {
     if (!canvas || !ctx) return;
     // Vaqt yangi davomiylikdan oshib ketmasin
     if (timeRef.current > settings.duration) timeRef.current = settings.duration;
+    // Video ustiga effekt: video kadri ham shu vaqtga keltiriladi (ijro paytida video o'zi yuradi)
+    const video = videoRef.current;
+    if (video && video.paused && Math.abs(video.currentTime - timeRef.current) > 0.04) video.currentTime = timeRef.current;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawFrame(ctx, settings, assets, width, height, timeRef.current);
     if (rangeRef.current) rangeRef.current.value = String(timeRef.current);
@@ -46,22 +54,49 @@ export function MotionPreview({ settings, assets }: Props) {
     paint();
   }, [paint]);
 
+  // Video kadri tayyor bo'lganda (qidiruvdan keyin) qayta chizish
+  useEffect(() => {
+    const video = assets.video;
+    if (!video) return;
+    video.addEventListener("seeked", paint);
+    video.addEventListener("loadeddata", paint);
+    return () => {
+      video.removeEventListener("seeked", paint);
+      video.removeEventListener("loadeddata", paint);
+    };
+  }, [assets.video, paint]);
+
   // Ijro: requestAnimationFrame bilan haqiqiy vaqt bo'yicha
   useEffect(() => {
     if (!playing) return;
+    const video = videoRef.current;
     let frame = 0;
     let last = performance.now();
+    if (video) {
+      video.currentTime = timeRef.current;
+      void video.play().catch(() => undefined);
+    }
     const tick = (now: number) => {
       const delta = (now - last) / 1000;
       last = now;
-      timeRef.current += delta;
-      if (timeRef.current >= settings.duration) timeRef.current = 0; // aylanma ijro
+      // Video bo'lsa vaqt videoning o'zidan olinadi (kadr va effekt bir-biridan qochmasin)
+      timeRef.current = video && !video.paused ? video.currentTime : timeRef.current + delta;
+      if (timeRef.current >= settings.duration || (video && video.ended)) {
+        timeRef.current = 0; // aylanma ijro
+        if (video) {
+          video.currentTime = 0;
+          void video.play().catch(() => undefined);
+        }
+      }
       paint();
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, paint, settings.duration]);
+    return () => {
+      cancelAnimationFrame(frame);
+      video?.pause();
+    };
+  }, [playing, paint, settings.duration, assets.video]);
 
   function seek(value: number) {
     timeRef.current = value;

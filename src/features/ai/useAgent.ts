@@ -14,6 +14,7 @@ const ERRORS: Record<string, TranslationKey> = {
   "daily-limit": "ai.err.dailyLimit",
   "ai-unreachable": "ai.err.unreachable",
   "ai-failed": "ai.err.openai",
+  "ai-empty": "ai.err.empty",
   offline: "ai.err.serverOff",
 };
 

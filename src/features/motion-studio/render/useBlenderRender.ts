@@ -23,6 +23,8 @@ export type RenderRequest = {
   settings: RenderSettings;
   logo?: ImageAsset;
   product?: ImageAsset;
+  /** "Videoga effekt" shabloni uchun foydalanuvchi videosi. */
+  video?: File;
 };
 
 const API = "/api/render";
@@ -43,6 +45,10 @@ const ERRORS: Record<string, TranslationKey> = {
   "gpu-bad-endpoint": "motion.render.error.gpuEndpoint",
   "gpu-unreachable": "motion.render.error.gpuNet",
   "gpu-failed": "motion.render.error.gpuFailed",
+  "video-required": "motion.render.needVideo",
+  "video-local-only": "motion.render.error.videoLocal",
+  "bad-video": "motion.render.error.video",
+  "video-too-large": "motion.asset.errorVideoSize",
 };
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
@@ -101,7 +107,7 @@ export function useBlenderRender() {
   }, [release]);
 
   const start = useCallback(
-    async ({ target, motion, settings, logo, product }: RenderRequest) => {
+    async ({ target, motion, settings, logo, product, video }: RenderRequest) => {
       release();
       const abort = new AbortController();
       controller.current = abort;
@@ -116,6 +122,11 @@ export function useBlenderRender() {
         for (const [slot, asset] of Object.entries(uses)) {
           if (!asset) continue;
           await request(`/jobs/${id}/images/${slot}`, { method: "PUT", headers: HEADERS, body: await toPng(asset), signal });
+        }
+
+        if (motion.template === "video-fx") {
+          if (!video) throw new Error("video-required");
+          await request(`/jobs/${id}/video`, { method: "PUT", headers: HEADERS, body: video, signal });
         }
 
         await request(`/jobs/${id}/start`, {

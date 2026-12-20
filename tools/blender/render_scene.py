@@ -21,7 +21,7 @@ import bpy
 
 RATIOS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1)}
 RESOLUTIONS = {"360p": 360, "720p": 720, "1080p": 1080, "2160p": 2160}
-TEMPLATES = ("logo-reveal", "product-spin", "text-promo")
+TEMPLATES = ("logo-reveal", "product-spin", "text-promo", "video-fx")
 CAMERAS = ("static", "push", "orbit")
 ENGINES = ("eevee", "cycles")
 MATERIALS = {"matte": (0.0, 0.8), "glossy": (0.0, 0.18), "metal": (1.0, 0.28)}
@@ -545,6 +545,9 @@ def build_scene(p):
     scene.frame_end = p["duration"] * p["fps"]
     total = scene.frame_end
 
+    if p["template"] == "video-fx":
+        # Faqat effekt qatlami chiziladi (shaffof fon); foydalanuvchi videosi ustiga FFmpeg qo'yadi
+        scene.render.film_transparent = True
     if p["engine"] == "cycles":
         setup_cycles(scene, p["samples"], p["gpu"])
     else:
@@ -567,7 +570,7 @@ def build_scene(p):
     camera = add_object(bpy.data.objects.new("camera", camera_data))
     distance = 8 * (long_side / short_side) / 0.72
     camera.rotation_euler = (math.radians(90), 0, 0)
-    move = p["camera"]
+    move = "static" if p["template"] == "video-fx" else p["camera"]
     if move == "orbit":
         # Kamera markaz atrofida sekin aylanadi
         pivot = add_object(bpy.data.objects.new("pivot", None))
@@ -583,11 +586,97 @@ def build_scene(p):
     template = p["template"]
     if template == "product-spin":
         build_product(p, total)
+    elif template == "video-fx":
+        build_video_fx(p, total, long_side / short_side if wide else short_side / long_side)
+        camera_shake(camera, total * 0.18, 0.1)
     elif template == "text-promo":
         build_text_promo(p, total, long_side / short_side if wide else short_side / long_side)
         camera_shake(camera, total * 0.2, 0.16)
     else:
         build_logo_reveal(p, total)
+
+
+def build_video_fx(p, total, aspect):
+    """Tayyor video ustiga qo'yiladigan 3D effekt qatlami: zarralar, yorug'lik o'tishi, hajmli sarlavha, zarba to'lqini.
+    Fon shaffof: video o'zi ko'rinib turadi, effektlar uning ustida."""
+    fps = bpy.context.scene.render.fps
+    rng = random.Random(11)
+    if aspect >= 1:
+        half_w, half_h = 4.0 * aspect, 4.0
+    else:
+        half_w, half_h = 4.0, 4.0 / aspect
+    hit = total * 0.18
+    title_z = -half_h * 0.42
+    add_lights(p)
+
+    # Zarralar: butun kadr bo'ylab sekin ko'tariladi
+    particle_materials = [
+        flat_material("pt-accent", p["colors"]["accent"]),
+        flat_material("pt-primary", p["colors"]["primary"]),
+        flat_material("pt-white", "#ffffff"),
+    ]
+    for index in range(48):
+        radius = rng.uniform(0.025, 0.08)
+        particle = disc(f"pt{index}", radius, particle_materials[index % 3], 12)
+        x = rng.uniform(-half_w, half_w)
+        z = rng.uniform(-half_h, half_h)
+        y = rng.uniform(0.2, 2.5)
+        rise = rng.uniform(0.8, 2.4)
+        born = rng.uniform(0.0, 0.3) * total
+        particle.location = (x, y, z)
+        key(particle, "scale", 1, (0, 0, 0))
+        key(particle, "scale", born + 1, (0, 0, 0))
+        key(particle, "scale", born + total * 0.08, (1, 1, 1))
+        key(particle, "scale", total * 0.9, (1, 1, 1))
+        key(particle, "scale", total, (0, 0, 0))
+        key(particle, "location", 1, (x, y, z))
+        key(particle, "location", total, (x + rng.uniform(-0.4, 0.4), y, z + rise))
+
+    # Yorug'lik o'tishi: video ustidan qiya nur o'tadi
+    sweep = add_object(bpy.data.objects.new("sweep", None))
+    sweep.rotation_euler = (0, math.radians(20), 0)
+    for index, (width, alpha) in enumerate(((0.15, 0.32), (0.5, 0.14), (1.1, 0.06))):
+        material, _ = fade_material(f"sweep{index}", "#ffffff", alpha)
+        strip = add_object(bpy.data.objects.new(f"sweep{index}", bpy.data.meshes.new(f"sweep{index}")), material)
+        strip.data.from_pydata([(-width / 2, 0, -half_h * 2.5), (width / 2, 0, -half_h * 2.5), (width / 2, 0, half_h * 2.5), (-width / 2, 0, half_h * 2.5)], [], [(0, 1, 2, 3)])
+        strip.data.update()
+        strip.parent = sweep
+    key(sweep, "location", 1, (-half_w - 3, -0.6, 0))
+    key(sweep, "location", total * 0.06, (-half_w - 3, -0.6, 0))
+    key(sweep, "location", total * 0.3, (half_w + 3, -0.6, 0))
+
+    # Zarba to'lqini: sarlavha chiqqan paytda kengayadi
+    ring_material, ring_mix = fade_material("shock", p["colors"]["accent"], 0.0)
+    shock = ring("shock", 1.0, 0.06, ring_material)
+    shock.location = (0, -0.3, title_z)
+    key(shock, "scale", 1, (0.1, 0.1, 0.1))
+    key(shock, "scale", hit, (0.1, 0.1, 0.1))
+    key(shock, "scale", hit + fps * 0.9, (8, 8, 8))
+    key_alpha(ring_mix, 1, 0.0)
+    key_alpha(ring_mix, hit, 0.9)
+    key_alpha(ring_mix, hit + fps * 0.9, 0.0)
+
+    # Sarlavha: hajmli, pastki uchdan birida sakrab chiqadi
+    if p["headline"].strip():
+        title = title_stack(p, p["headline"], 1.1, title_z, half_w * 1.6)
+        pop_overshoot(title, total * 0.08, hit, 0.8)
+
+    # Chiziq va shior sarlavha ostida
+    bar = rounded_card(1.0, 0.12, flat_material("bar", p["colors"]["primary"]))
+    bar_z = title_z - 0.95
+    bar.location = (0, -0.1, bar_z)
+    key(bar, "scale", 1, (0.01, 1, 0.07))
+    key(bar, "scale", total * 0.22, (0.01, 1, 0.07))
+    key(bar, "scale", total * 0.36, (min(5.0, half_w * 1.3), 1, 0.07))
+    if p["subtitle"].strip():
+        subtitle = add_text("subtitle", p["subtitle"], 0.5, bar_z - 0.6, flat_material("sub", p["colors"]["accent"]), half_w * 1.6)
+        pop_overshoot(subtitle, total * 0.3, total * 0.42, 0.3)
+
+    # Logo (bo'lsa): yuqori o'ng burchakda
+    if p["logo_path"]:
+        mark, _, _ = image_plane("logo", p["logo_path"], 1.2, "logo")
+        mark.location = (half_w - 1.0, -0.1, half_h - 0.9)
+        pop_in(mark, total * 0.04, total * 0.16, 0.3)
 
 
 def build_logo_reveal(p, total):
@@ -643,9 +732,28 @@ def main():
         frame_arg = next((a for a in args[2:] if a.startswith("--frame=")), None)
         scene.frame_set(int(frame_arg.split("=")[1]) if frame_arg else round(scene.frame_end * 0.9))
         scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA"
         started = time.monotonic()
         bpy.ops.render.render(write_still=True)
         print(f"EDITORA_PROGRESS 1 1 {time.monotonic() - started:.1f}", flush=True)
+    elif params["template"] == "video-fx":
+        # Shaffof PNG kadrlar: server ularni foydalanuvchi videosi ustiga qo'yadi
+        image_settings = scene.render.image_settings
+        if hasattr(image_settings, "media_type"):
+            image_settings.media_type = "IMAGE"
+        image_settings.file_format = "PNG"
+        image_settings.color_mode = "RGBA"
+        os.makedirs(output, exist_ok=True)
+        scene.render.filepath = os.path.join(output, "f_")
+        scene.render.use_file_extension = True
+        total = scene.frame_end
+        started = time.monotonic()
+
+        def report_frames(current_scene, *_):
+            print(f"EDITORA_PROGRESS {current_scene.frame_current} {total} {time.monotonic() - started:.1f}", flush=True)
+
+        bpy.app.handlers.render_post.append(report_frames)
+        bpy.ops.render.render(animation=True)
     else:
         image_settings = scene.render.image_settings
         image_settings.media_type = "VIDEO"

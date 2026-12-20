@@ -29,6 +29,9 @@ import { makeSoundtrack } from "./soundtrack.ts";
 const ROOT = join(tmpdir(), "editora-render");
 const TIMEOUT_MS = 60 * 60 * 1000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** "Videoga effekt" shabloni: foydalanuvchi videosi (faqat shu kompyuterda qayta ishlanadi). */
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+const SHORT_SIDE: Record<string, number> = { "360p": 360, "720p": 720, "1080p": 1080, "2160p": 2160 };
 const GPU_DIR = join(process.env.EDITORA_DATA_DIR || join(homedir(), "editora-data"), "render");
 const GPU_FILE = join(GPU_DIR, "gpu.json");
 const RUNPOD = (process.env.RUNPOD_BASE_URL || "https://api.runpod.ai").replace(/\/+$/, "");
@@ -56,9 +59,12 @@ type Job = {
   error?: string;
   child?: ChildProcess;
   size?: number;
+  /** "video-fx": yuklangan video fayl nomi va effekt qatlamini qo'yish o'lchamlari. */
+  video?: string;
+  compose?: { width: number; height: number; fps: number; duration: number };
 };
 
-const TEMPLATES = ["logo-reveal", "product-spin", "text-promo"];
+const TEMPLATES = ["logo-reveal", "product-spin", "text-promo", "video-fx"];
 const CAMERAS = ["static", "push", "orbit"];
 const MATERIALS = ["matte", "glossy", "metal"];
 const RATIOS = ["16:9", "9:16", "1:1"];
@@ -111,6 +117,7 @@ function parseSpec(data: Record<string, unknown>, job: Job) {
   if (typeof duration !== "number" || !Number.isInteger(duration) || duration < 1 || duration > 15) throw new ApiError(400, "bad-request");
   const template = oneOf(data.template, TEMPLATES);
   if (template === "product-spin" && !job.images.has("product")) throw new ApiError(400, "product-required");
+  if (template === "video-fx" && !job.video) throw new ApiError(400, "video-required");
   return {
     template,
     camera: oneOf(data.camera, CAMERAS),
@@ -140,6 +147,57 @@ async function imageExtension(file: string): Promise<"png" | "jpg" | "webp" | nu
   } finally {
     await handle.close();
   }
+}
+
+/** Video turini fayl ichidan aniqlaydi: MP4/MOV ("ftyp") yoki WebM/MKV (EBML belgisi). */
+async function videoExtension(file: string): Promise<"mp4" | "webm" | null> {
+  const handle = await open(file, "r");
+  try {
+    const head = Buffer.alloc(12);
+    await handle.read(head, 0, 12, 0);
+    if (head.toString("latin1", 4, 8) === "ftyp") return "mp4";
+    if (head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return "webm";
+    return null;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Blender skripti bilan bir xil o'lcham hisobi (qisqa tomon + nisbat). */
+function outputSize(resolution: string, ratio: string) {
+  const short = SHORT_SIDE[resolution];
+  if (ratio === "1:1") return { width: short, height: short };
+  const long = Math.round((short * 16) / 9 / 2) * 2;
+  return ratio === "16:9" ? { width: long, height: short } : { width: short, height: long };
+}
+
+/** Shaffof effekt kadrlarini foydalanuvchi videosi ustiga qo'yadi; videoning o'z ovozi saqlanadi. */
+async function composeVideo(job: Job): Promise<void> {
+  const ffmpeg = findTool("ffmpeg");
+  if (!ffmpeg || !job.video || !job.compose) throw new Error("ffmpeg yo'q");
+  const { width, height, fps, duration } = job.compose;
+  const args = [
+    "-v", "error", "-y",
+    "-i", join(job.dir, job.video),
+    "-framerate", String(fps), "-start_number", "1", "-i", join(job.dir, "frames", "f_%04d.png"),
+    "-filter_complex",
+    `[0:v]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1,fps=${fps}[bg];[bg][1:v]overlay=format=auto:eof_action=pass,format=yuv420p[v]`,
+    "-map", "[v]", "-map", "0:a?",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+    "-c:a", "aac", "-b:a", "160k",
+    "-t", String(duration), "-movflags", "+faststart",
+    join(job.dir, "result.mp4"),
+  ];
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(ffmpeg, args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    job.child = child;
+    let errors = "";
+    child.stderr?.on("data", (chunk: Buffer) => {
+      errors = (errors + chunk.toString()).slice(-2000);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}: ${errors}`))));
+  });
 }
 
 async function hasMp4Header(file: string): Promise<boolean> {
@@ -307,7 +365,9 @@ async function addSound(job: Job, file: string): Promise<number> {
 // ---------- Render ----------
 function startRender(job: Job, blender: string) {
   const output = join(job.dir, "result.mp4");
-  const args = ["--background", "--factory-startup", "--disable-autoexec", "--offline-mode", "--python-exit-code", "1", "--python", scriptPath(), "--", join(job.dir, "params.json"), output];
+  // "video-fx": Blender shaffof kadrlarni papkaga yozadi, keyin FFmpeg ularni video ustiga qo'yadi
+  const blenderOutput = job.video ? join(job.dir, "frames") : output;
+  const args = ["--background", "--factory-startup", "--disable-autoexec", "--offline-mode", "--python-exit-code", "1", "--python", scriptPath(), "--", join(job.dir, "params.json"), blenderOutput];
   const child = spawn(blender, args, { stdio: ["ignore", "pipe", "pipe"] });
   job.child = child;
   let done = false;
@@ -352,13 +412,14 @@ function startRender(job: Job, blender: string) {
     if (paramError) return fail("bad-params", paramError);
     if (code !== 0 || !done) return fail("blender-failed", `kod ${code}\n${tail.join("\n")}`);
     // Faylni tekshirmasdan "tayyor" demaymiz
-    stat(output)
+    (job.video ? composeVideo(job) : Promise.resolve())
+      .then(() => stat(output))
       .then(async (info) => {
         if (info.size < 1024 || !(await hasMp4Header(output))) throw new Error("buzuq fayl");
         job.size = await addSound(job, output).catch(() => info.size);
         job.state = "done";
       })
-      .catch(() => fail("blender-failed", "chiqish fayli yo'q yoki buzilgan"));
+      .catch((error: unknown) => fail("blender-failed", error instanceof Error ? error.message : "chiqish fayli yo'q yoki buzilgan"));
   });
 }
 
@@ -447,12 +508,39 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
     return send(res, 200, { size });
   }
 
+  if (req.method === "PUT" && action === "video" && !name) {
+    if (job.state !== "uploading") throw new ApiError(400, "bad-request");
+    if (job.target === "gpu") throw new ApiError(400, "video-local-only");
+    const raw = join(job.dir, "source.upload");
+    let size = 0;
+    const limit = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        size += chunk.length;
+        callback(size > MAX_VIDEO_BYTES ? new ApiError(413, "video-too-large") : null, chunk);
+      },
+    });
+    await pipeline(req, limit, createWriteStream(raw));
+    const extension = await videoExtension(raw);
+    if (!extension) {
+      await rm(raw, { force: true });
+      throw new ApiError(400, "bad-video");
+    }
+    await rename(raw, join(job.dir, `source.${extension}`));
+    job.video = `source.${extension}`;
+    return send(res, 200, { size });
+  }
+
   if (req.method === "POST" && action === "start") {
     if (job.state !== "uploading") throw new ApiError(400, "bad-request");
     const body = await readJson(req, 16 * 1024);
     const spec = parseSpec(body, job);
-    job.sound = body.sound !== false;
+    // Video ustiga effektda videoning o'z ovozi qoladi: sintez ovoz qo'shilmaydi
+    job.sound = spec.template !== "video-fx" && body.sound !== false;
     job.duration = spec.duration;
+    if (spec.template === "video-fx") {
+      if (job.target === "gpu") throw new ApiError(400, "video-local-only");
+      job.compose = { ...outputSize(spec.resolution, spec.ratio), fps: spec.fps, duration: spec.duration };
+    }
     if (job.target === "gpu") {
       job.state = "rendering";
       try {

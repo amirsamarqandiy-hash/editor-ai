@@ -4,7 +4,7 @@
  * Haqiqiy Blender render: sinov — 5-bosqich, ilovaga ulanish — 9-bosqich.
  */
 
-export type TemplateId = "logo-reveal" | "product-spin" | "text-promo";
+export type TemplateId = "logo-reveal" | "product-spin" | "text-promo" | "video-fx";
 
 export type MotionRatio = "16:9" | "9:16" | "1:1";
 export const MOTION_RATIOS: MotionRatio[] = ["16:9", "9:16", "1:1"];
@@ -60,6 +60,19 @@ export type ImageAsset = {
 };
 
 export type AssetSlot = "logo" | "product";
+
+/** "Videoga effekt" shabloni uchun foydalanuvchi videosi. Faqat shu brauzerda ochiladi; render paytida lokal serverga beriladi. */
+export type VideoAsset = {
+  file: File;
+  name: string;
+  size: number;
+  url: string;
+  width: number;
+  height: number;
+  /** Soniyalarda. */
+  duration: number;
+  video: HTMLVideoElement;
+};
 
 export const DURATION_MIN = 3;
 export const DURATION_MAX = 15;

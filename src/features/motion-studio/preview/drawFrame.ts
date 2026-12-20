@@ -6,7 +6,7 @@ import type { MotionSettings } from "../types";
  * Haqiqiy 3D (yorug'lik, material, soyalar) Blender orqali 5 va 9-bosqichlarda.
  */
 
-export type FrameAssets = { logo?: HTMLImageElement; product?: HTMLImageElement };
+export type FrameAssets = { logo?: HTMLImageElement; product?: HTMLImageElement; video?: HTMLVideoElement };
 
 const FONT = '"Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
 
@@ -429,11 +429,147 @@ function drawTextPromo(ctx: CanvasRenderingContext2D, s: MotionSettings, assets:
   }
 }
 
+/** Tasodifga o'xshash, lekin har kadrda bir xil son (zarralar joyi sakramasin). */
+function seeded(index: number, salt: number): number {
+  const x = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** "Videoga effekt": video kadri (yoki namuna fon) va uning ustida Blender qatlamiga o'xshash effektlar. */
+function drawVideoFx(ctx: CanvasRenderingContext2D, s: MotionSettings, assets: FrameAssets, w: number, h: number, p: number) {
+  const u = Math.min(w, h);
+  const video = assets.video;
+  if (video && video.readyState >= 2 && video.videoWidth > 0) {
+    // Kadrni to'ldirib qirqish (render bilan bir xil: scale + crop)
+    const scale = Math.max(w / video.videoWidth, h / video.videoHeight);
+    const vw = video.videoWidth * scale;
+    const vh = video.videoHeight * scale;
+    ctx.drawImage(video, (w - vw) / 2, (h - vh) / 2, vw, vh);
+  } else {
+    const gradient = ctx.createLinearGradient(0, 0, w, h);
+    gradient.addColorStop(0, "#2a2d34");
+    gradient.addColorStop(1, "#0d0e11");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+    // Video belgisi (o'ynatish uchburchagi)
+    ctx.save();
+    ctx.fillStyle = "rgb(255 255 255 / 0.18)";
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - u * 0.07, h * 0.32 - u * 0.09);
+    ctx.lineTo(w / 2 + u * 0.09, h * 0.32);
+    ctx.lineTo(w / 2 - u * 0.07, h * 0.32 + u * 0.09);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Zarralar: pastdan yuqoriga sekin ko'tariladi
+  const colors = [s.colors.accent, s.colors.primary, "#ffffff"];
+  ctx.save();
+  for (let i = 0; i < 48; i += 1) {
+    const born = seeded(i, 1) * 0.3;
+    const grow = range(p, born, born + 0.08) * (1 - range(p, 0.9, 1));
+    if (grow <= 0) continue;
+    const x = seeded(i, 2) * w;
+    const y = seeded(i, 3) * h - p * (0.1 + seeded(i, 4) * 0.2) * h;
+    ctx.fillStyle = colors[i % 3];
+    ctx.beginPath();
+    ctx.arc(x, y, u * (0.004 + seeded(i, 5) * 0.008) * grow, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Yorug'lik o'tishi
+  const sweep = range(p, 0.06, 0.3);
+  if (sweep > 0 && sweep < 1) {
+    ctx.save();
+    const x = -w * 0.3 + sweep * w * 1.6;
+    const gradient = ctx.createLinearGradient(x - u * 0.15, 0, x + u * 0.15, 0);
+    gradient.addColorStop(0, "rgb(255 255 255 / 0)");
+    gradient.addColorStop(0.5, "rgb(255 255 255 / 0.28)");
+    gradient.addColorStop(1, "rgb(255 255 255 / 0)");
+    ctx.fillStyle = gradient;
+    ctx.transform(1, 0, -0.35, 1, h * 0.17, 0);
+    ctx.fillRect(x - u * 0.15, 0, u * 0.3, h);
+    ctx.restore();
+  }
+
+  const titleY = h * 0.5 + h * 0.21;
+  // Zarba to'lqini
+  const shock = range(p, 0.18, 0.18 + 0.9 / Math.max(1, s.duration));
+  if (shock > 0 && shock < 1) {
+    ctx.save();
+    ctx.strokeStyle = withAlpha(s.colors.accent, 0.9 * (1 - shock));
+    ctx.lineWidth = u * 0.008;
+    ctx.beginPath();
+    ctx.arc(w / 2, titleY, u * 0.02 + shock * u * 0.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sarlavha: sakrab chiqadi (oshib ketib, joyiga o'rnashadi)
+  const titleK = range(p, 0.08, 0.18);
+  if (titleK > 0 && s.headline.trim()) {
+    ctx.save();
+    const size = fitFont(ctx, s.headline, w * 0.8, u * 0.11, 900);
+    const pop = easeOutBack(titleK);
+    ctx.translate(w / 2, titleY + (1 - titleK) * u * 0.08);
+    ctx.scale(pop, pop);
+    ctx.font = `900 ${size}px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    // Hajm: orqada rangli qatlamlar
+    for (let depth = 5; depth >= 1; depth -= 1) {
+      ctx.fillStyle = mix(s.colors.primary, "#000000", depth * 0.09);
+      ctx.fillText(s.headline, depth * size * 0.012, depth * size * 0.012);
+    }
+    ctx.fillStyle = s.colors.text;
+    ctx.fillText(s.headline, 0, 0);
+    ctx.restore();
+  }
+
+  // Chiziq va shior
+  const barK = easeOutCubic(range(p, 0.22, 0.36));
+  const barY = titleY + u * 0.12;
+  if (barK > 0) {
+    ctx.save();
+    ctx.fillStyle = s.colors.primary;
+    const barW = Math.min(w * 0.62, u * 1.25) * barK;
+    roundRect(ctx, w / 2 - barW / 2, barY - u * 0.006, barW, u * 0.012, u * 0.006);
+    ctx.fill();
+    ctx.restore();
+  }
+  const subK = range(p, 0.3, 0.42);
+  if (subK > 0 && s.subtitle.trim()) {
+    ctx.save();
+    const size = fitFont(ctx, s.subtitle, w * 0.8, u * 0.055, 700);
+    ctx.globalAlpha = clamp01(subK * 2);
+    ctx.font = `700 ${size}px ${FONT}`;
+    ctx.fillStyle = s.colors.accent;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(s.subtitle, w / 2, barY + u * 0.075 + (1 - subK) * u * 0.03);
+    ctx.restore();
+  }
+
+  if (assets.logo) {
+    ctx.save();
+    ctx.globalAlpha = easeOutCubic(range(p, 0.04, 0.16));
+    drawContain(ctx, assets.logo, w - u * 0.14, u * 0.12, u * 0.16, u * 0.12);
+    ctx.restore();
+  }
+}
+
 /** Bitta kadrni chizadi. `time` — soniyalarda. */
 export function drawFrame(ctx: CanvasRenderingContext2D, settings: MotionSettings, assets: FrameAssets, width: number, height: number, time: number) {
   const p = clamp01(time / settings.duration);
   ctx.save();
   ctx.clearRect(0, 0, width, height);
+  if (settings.template === "video-fx") {
+    drawVideoFx(ctx, settings, assets, width, height, p);
+    ctx.restore();
+    return;
+  }
   drawBackground(ctx, settings, width, height, p);
   applyCamera(ctx, settings, width, height, p);
   if (settings.template === "logo-reveal") drawLogoReveal(ctx, settings, assets, width, height, p);

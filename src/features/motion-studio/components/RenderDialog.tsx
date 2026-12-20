@@ -14,6 +14,10 @@ type Props = {
   renderer: BlenderRenderController;
   /** Tanlangan shablon uchun mahsulot rasmi kerak, lekin yuklanmagan. */
   missingProduct: boolean;
+  /** "Videoga effekt" shabloni tanlangan, lekin video yuklanmagan. */
+  missingVideo: boolean;
+  /** Video ustiga effekt faqat shu kompyuterda (GPU serverga video yuborilmaydi). */
+  videoTemplate: boolean;
   target: RenderTarget;
   onTargetChange: (target: RenderTarget) => void;
   onOpenGpu: () => void;
@@ -34,7 +38,7 @@ function sizeOf(resolution: keyof typeof SHORT_SIDE, ratio: MotionSettings["rati
  * Render sozlamalari va haqiqiy Blender render (9-bosqich).
  * Progress Blender'ning tayyor kadrlaridan olinadi; soxta foiz yo'q.
  */
-export function RenderDialog({ open, onClose, motion, settings, onChange, renderer, missingProduct, target, onTargetChange, onOpenGpu, onStart }: Props) {
+export function RenderDialog({ open, onClose, motion, settings, onChange, renderer, missingProduct, missingVideo, videoTemplate, target, onTargetChange, onOpenGpu, onStart }: Props) {
   const { t } = useI18n();
   const size = sizeOf(settings.resolution, motion.ratio);
   const frames = Math.round(motion.duration) * settings.fps;
@@ -44,7 +48,7 @@ export function RenderDialog({ open, onClose, motion, settings, onChange, render
   const gpu = target === "gpu";
   const busy = state.status === "uploading" || state.status === "preparing" || state.status === "rendering";
   const noHeadline = !motion.headline.trim();
-  const blocked = (gpu ? !gpuAvailable : available !== true || settings.quality === "final") || noHeadline || missingProduct;
+  const blocked = (gpu ? !gpuAvailable : available !== true || settings.quality === "final") || noHeadline || missingProduct || missingVideo || (gpu && videoTemplate);
   const eta =
     state.status === "rendering" && state.rate !== null ? Math.max(1, Math.round((state.rate * (state.total - state.frame)) / 60)) : null;
 
@@ -161,6 +165,8 @@ export function RenderDialog({ open, onClose, motion, settings, onChange, render
         )}
         {noHeadline && <Notice>{t("motion.render.needHeadline")}</Notice>}
         {missingProduct && <Notice>{t("motion.render.needProduct")}</Notice>}
+        {missingVideo && <Notice>{t("motion.render.needVideo")}</Notice>}
+        {gpu && videoTemplate && <Notice>{t("motion.render.error.videoLocal")}</Notice>}
         {!gpu && !busy && state.status === "idle" && (
           <Notice tone="warning" title={t("motion.render.slowTitle")}>
             {t("motion.render.slow")}

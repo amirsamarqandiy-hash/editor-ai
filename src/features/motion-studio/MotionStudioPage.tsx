@@ -7,6 +7,7 @@ import { SaveButton, SaveStatus } from "../projects/SaveBar";
 import { useUnsavedWork } from "../projects/unsavedGuard";
 import { AiPanel } from "../video-editor/components/AiPanel";
 import { useImageAssets } from "./assets/useImageAssets";
+import { useVideoAsset } from "./assets/useVideoAsset";
 import { MotionAiPanel, type MotionChanges } from "./components/MotionAiPanel";
 import { MotionPreview } from "./components/MotionPreview";
 import { useAiStatus } from "../../services/aiApi";
@@ -18,7 +19,7 @@ import { TemplatePicker } from "./components/TemplatePicker";
 import type { FrameAssets } from "./preview/drawFrame";
 import { useMotionProject, type LoadedMotionProject } from "./project/useMotionProject";
 import { getTemplate, initialSettings, switchTemplate } from "./templates";
-import type { MotionSettings, RenderSettings } from "./types";
+import type { MotionRatio, MotionSettings, RenderSettings } from "./types";
 import "./motion-studio.css";
 
 /*
@@ -39,6 +40,7 @@ export function MotionStudioPage() {
   const [gpuOpen, setGpuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("templates");
   const images = useImageAssets();
+  const video = useVideoAsset();
   const renderer = useBlenderRender();
   const aiConfigured = useAiStatus()?.configured === true;
   const [renderTarget, setRenderTarget] = useState<RenderTarget>("local");
@@ -84,20 +86,41 @@ export function MotionStudioPage() {
   }, []);
 
   const template = getTemplate(settings.template);
+  const videoAsset = template.usesVideo ? video.state.asset : undefined;
   const frameAssets = useMemo<FrameAssets>(
     () => ({
       logo: template.slots.includes("logo") ? images.state.logo.asset?.image : undefined,
       product: template.slots.includes("product") ? images.state.product.asset?.image : undefined,
+      video: videoAsset?.video,
     }),
-    [template, images.state.logo.asset, images.state.product.asset],
+    [template, images.state.logo.asset, images.state.product.asset, videoAsset],
   );
+
+  // Yangi video: nisbat videoning o'ziga moslanadi, davomiylik videodan oshmaydi
+  const pickVideo = async (file: File) => {
+    const loaded = await video.setFile(file);
+    if (!loaded) return;
+    const { width, height, duration } = loaded;
+    const ratio: MotionRatio = width > height * 1.2 ? "16:9" : height > width * 1.2 ? "9:16" : "1:1";
+    const longest = Math.max(1, Math.min(15, Math.floor(duration)));
+    setSettings((prev) => (getTemplate(prev.template).usesVideo ? { ...prev, ratio, duration: Math.min(prev.duration, longest) } : prev));
+  };
 
   const update = (patch: Partial<MotionSettings>) => setSettings((prev) => ({ ...prev, ...patch }));
 
   const templates = <TemplatePicker value={settings.template} colors={settings.colors} onChange={(id) => setSettings((prev) => switchTemplate(prev, id, t))} />;
   const preview = <MotionPreview settings={settings} assets={frameAssets} />;
   const settingsPanel = (
-    <SettingsPanel settings={settings} onChange={update} assets={images.state} onPickAsset={images.setFile} onClearAsset={images.clear} />
+    <SettingsPanel
+      settings={settings}
+      onChange={update}
+      assets={images.state}
+      onPickAsset={images.setFile}
+      onClearAsset={images.clear}
+      video={video.state}
+      onPickVideo={(file) => void pickVideo(file)}
+      onClearVideo={video.clear}
+    />
   );
   // AI o'zgartirishi: avvalgi holat saqlanadi, "Qaytarish" bilan tiklanadi
   const applyAi = (changes: MotionChanges) => {
@@ -228,13 +251,24 @@ export function MotionStudioPage() {
         onChange={setRenderSettings}
         renderer={renderer}
         missingProduct={settings.template === "product-spin" && !images.state.product.asset}
+        missingVideo={Boolean(template.usesVideo) && !video.state.asset}
+        videoTemplate={Boolean(template.usesVideo)}
         target={renderTarget}
         onTargetChange={setRenderTarget}
         onOpenGpu={() => {
           setRenderOpen(false);
           setGpuOpen(true);
         }}
-        onStart={() => void renderer.start({ target: renderTarget, motion: settings, settings: renderSettings, logo: images.state.logo.asset, product: images.state.product.asset })}
+        onStart={() =>
+          void renderer.start({
+            target: renderTarget,
+            motion: settings,
+            settings: renderSettings,
+            logo: images.state.logo.asset,
+            product: images.state.product.asset,
+            video: videoAsset?.file,
+          })
+        }
       />
       <GpuPaymentDialog
         open={gpuOpen}
