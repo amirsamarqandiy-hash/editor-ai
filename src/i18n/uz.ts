@@ -689,7 +689,7 @@ export const uz = {
   "tools.cancel": "To'xtatish",
   "tools.failed": "Vosita ishlamadi",
   "tools.undoHint": "Yoqmasa, Ctrl+Z bilan qaytarishingiz mumkin.",
-  "tools.slowWarn": "Bu kompyuterda sekin ishlaydi: taxminan {m} daqiqa.",
+  "tools.slowWarn": "Bu kompyuterda juda sekin: kamida {m} daqiqa. Uzun klip uchun GPU kerak bo'ladi.",
   "tools.speedBlock": "Avval tezlik effektini olib tashlang.",
   "tools.silence": "Jimliklarni kesish",
   "tools.silenceText": "Gap yo'q joylarni topib, klipni ovozli bo'laklarga ajratadi (auto-editor).",

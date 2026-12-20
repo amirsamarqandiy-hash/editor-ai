@@ -1,4 +1,4 @@
-import { useState, type Dispatch } from "react";
+import { useEffect, useRef, useState, type Dispatch } from "react";
 import { Badge, Button, Icon, IconButton, Notice, Spinner } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import type { TranslationKey } from "../../../i18n/uz";
@@ -32,6 +32,11 @@ export function EditorAiPanel({ media, tracks, effects, texts, dispatch, onSubti
   const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
   const director = useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onKaraoke, onBeforeEdit });
+  const planRef = useRef<HTMLDivElement>(null);
+  // Reja paydo bo'lganda ko'rinadigan joyga suriladi (telefonda u ko'rish oynasi ostida qolib ketmasin)
+  useEffect(() => {
+    if (director.pending) planRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [director.pending]);
 
   function send() {
     const text = prompt.trim();
@@ -77,7 +82,7 @@ export function EditorAiPanel({ media, tracks, effects, texts, dispatch, onSubti
           ))
         )}
         {director.pending && (
-          <div className="ve-ai__plan" role="group" aria-label={t("ai.fx.planTitle")}>
+          <div ref={planRef} className="ve-ai__plan" role="group" aria-label={t("ai.fx.planTitle")}>
             <p className="ve-ai__plan-title">
               <Icon name="palette" size={14} /> {t("ai.fx.planTitle")}
             </p>

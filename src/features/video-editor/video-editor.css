@@ -937,6 +937,7 @@
   padding: var(--space-3);
   border: 1px solid var(--accent);
   border-radius: var(--radius-md);
+  scroll-margin-bottom: var(--space-6);
   background: var(--bg-2);
   font-size: var(--fs-sm);
 }
@@ -1030,12 +1031,51 @@
   flex-direction: column;
 }
 
-.ve-mobile__preview {
+/* Ko'rish oynasi + bo'lim tablari bitta yopishqoq blok: pastdagi panel ularning ostidan suriladi */
+.ve-mobile__top {
   position: sticky;
   top: calc(var(--topbar-height) + env(safe-area-inset-top));
   z-index: 5;
-  padding: var(--space-2) var(--space-3) 0;
+  padding-bottom: var(--space-2);
   background: var(--bg-0);
+  box-shadow: 0 6px 12px -8px rgb(0 0 0 / 0.8);
+}
+
+.ve-mobile__preview {
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+/* AI bo'limi va past ekran: chat va reja kartochkasiga joy qolishi uchun ko'rish oynasi kichikroq */
+.ve-mobile__top.is-compact .ve-mobile__preview .ve-screen,
+.ve-mobile__top.is-compact .ve-mobile__preview .ve-screen--empty {
+  max-height: 22dvh;
+}
+
+.ve-mobile__top.is-compact .ve-mobile__preview .ve-screen--9x16,
+.ve-mobile__top.is-compact .ve-mobile__preview .ve-screen--1x1 {
+  height: 22dvh;
+}
+
+@media (max-height: 640px) {
+  .ve-mobile__preview .ve-screen,
+  .ve-mobile__preview .ve-screen--empty {
+    max-height: 24dvh;
+  }
+
+  .ve-mobile__preview .ve-screen--9x16,
+  .ve-mobile__preview .ve-screen--1x1 {
+    height: 24dvh;
+  }
+
+  .ve-mobile__top.is-compact .ve-mobile__preview .ve-screen,
+  .ve-mobile__top.is-compact .ve-mobile__preview .ve-screen--empty {
+    max-height: 18dvh;
+  }
+
+  .ve-mobile__top.is-compact .ve-mobile__preview .ve-screen--9x16,
+  .ve-mobile__top.is-compact .ve-mobile__preview .ve-screen--1x1 {
+    height: 18dvh;
+  }
 }
 
 
@@ -1096,7 +1136,8 @@
 
 .ve-mobile__tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* To'rtta bo'lim (Media, Montaj, Effektlar, AI) bir qatorda */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-1);
   margin: var(--space-2) var(--space-3) 0;
   padding: 4px;
@@ -1109,10 +1150,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   height: 40px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;

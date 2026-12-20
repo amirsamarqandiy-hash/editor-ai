@@ -692,7 +692,7 @@ export const en: Record<TranslationKey, string> = {
   "tools.cancel": "Stop",
   "tools.failed": "The tool failed",
   "tools.undoHint": "Don't like it? Press Ctrl+Z to undo.",
-  "tools.slowWarn": "Slow on this computer: about {m} min.",
+  "tools.slowWarn": "Very slow on this computer: at least {m} min. Long clips need a GPU.",
   "tools.speedBlock": "Remove the speed effect first.",
   "tools.silence": "Cut silences",
   "tools.silenceText": "Finds parts without speech and splits the clip into the parts with sound (auto-editor).",

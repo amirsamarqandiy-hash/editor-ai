@@ -18,7 +18,13 @@ type Props = {
 type Running = { tool: MediaToolName; progress: number; controller: AbortController };
 
 /** Kuchsiz kompyuterda taxminiy vaqt (1 soniya video uchun soniya). Foydalanuvchiga oldindan aytiladi. */
-const COST: Partial<Record<MediaToolName, number>> = { stems: 4, bgremove: 30 };
+/**
+ * Shu kompyuterda (CPU) bir soniya klipga ketadigan taxminiy vaqt (soniya).
+ * stems (Demucs): 12 s klip 10 daqiqadan ko'p ishladi va tugamadi — demak kamida ~50 s/s.
+ * bgremove (rembg): har kadr alohida (30 kadr/s gacha), CPU'da bir kadrga ~1–2 s — hali to'liq sinalmagan.
+ * Ogohlantirish "kamida" deydi: haqiqiy vaqt bundan uzoq bo'lishi mumkin.
+ */
+const COST: Partial<Record<MediaToolName, number>> = { stems: 60, bgremove: 45 };
 const BACKGROUNDS = ["blur", "black", "white", "green"] as const;
 
 /** Inspektordagi "AI vositalar": jimliklarni kesish, sahnalarga bo'lish, ovozni ajratish, fonni olib tashlash. */

@@ -692,7 +692,7 @@ export const ru: Record<TranslationKey, string> = {
   "tools.cancel": "Остановить",
   "tools.failed": "Инструмент не сработал",
   "tools.undoHint": "Не понравилось? Нажмите Ctrl+Z, чтобы отменить.",
-  "tools.slowWarn": "На этом компьютере медленно: около {m} мин.",
+  "tools.slowWarn": "На этом компьютере очень медленно: не меньше {m} мин. Для длинных клипов нужен GPU.",
   "tools.speedBlock": "Сначала удалите эффект скорости.",
   "tools.silence": "Вырезать тишину",
   "tools.silenceText": "Находит места без речи и делит клип на части со звуком (auto-editor).",

@@ -446,6 +446,8 @@ export function VideoEditorPage() {
 
       {isMobile ? (
         <div className="ve-mobile">
+          {/* Ko'rish oynasi va bo'lim tablari birga tepada turadi: tablar oyna ostiga kirib yashirinmaydi */}
+          <div className={cx("ve-mobile__top", mobileTab === "ai" && "is-compact")}>
           {/* Media bo'limida ko'rish oynasi kerak emas: u faqat fayllar ro'yxati */}
           {mobileTab !== "media" && <div className="ve-mobile__preview">{preview}</div>}
           <div className="ve-mobile__tabs" role="tablist" aria-label={t("editor.sections")}>
@@ -465,6 +467,7 @@ export function VideoEditorPage() {
                 {tab.count ? <span className="ve-mobile__count">{tab.count}</span> : null}
               </button>
             ))}
+          </div>
           </div>
           <div className="ve-mobile__panel" id="ve-mobile-panel" role="tabpanel" aria-labelledby={`ve-tab-${mobileTab}`}>
             {mobileTab === "media" && mediaPanel}

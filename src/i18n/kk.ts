@@ -692,7 +692,7 @@ export const kk: Record<TranslationKey, string> = {
   "tools.cancel": "Тоқтату",
   "tools.failed": "Құрал жұмыс істемеді",
   "tools.undoHint": "Ұнамады ма? Қайтару үшін Ctrl+Z басыңыз.",
-  "tools.slowWarn": "Бұл компьютерде баяу: шамамен {m} мин.",
+  "tools.slowWarn": "Бұл компьютерде өте баяу: кемінде {m} мин. Ұзын клип үшін GPU керек.",
   "tools.speedBlock": "Алдымен жылдамдық эффектісін алып тастаңыз.",
   "tools.silence": "Үнсіздікті кесу",
   "tools.silenceText": "Сөз жоқ жерлерді тауып, клипті дыбысы бар бөліктерге бөледі (auto-editor).",
