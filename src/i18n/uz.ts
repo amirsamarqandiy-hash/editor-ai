@@ -126,6 +126,9 @@ export const uz = {
 
   "lang.uz": "O'zbekcha",
   "lang.en": "English",
+  "lang.ru": "Русский",
+  "lang.kk": "Қазақша",
+  "lang.ky": "Кыргызча",
 
   "ds.title": "Dizayn tizimi",
   "ds.subtitle": "EDITOR AI'ning barcha bo'limlarida ishlatiladigan umumiy komponentlar.",

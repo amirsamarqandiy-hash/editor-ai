@@ -15,9 +15,15 @@ export type RenderEngine = "webgl+ffmpeg" | "timeline" | "transition" | "css+ass
 /** ready — to'liq ishlaydi; planned — katalogda bor, keyingi bosqichda qo'shiladi. */
 export type EffectStatus = "ready" | "planned";
 
+/** Bir nechta tildagi matn. uz va en majburiy; ru/kk/ky bo'lmasa inglizchasi ko'rsatiladi. */
+export type LocalText = { uz: string; en: string; ru?: string; kk?: string; ky?: string };
+
+/** Matnni kerakli tilda oladi (tarjima yo'q bo'lsa — inglizcha). */
+export const localize = (text: LocalText, language: string): string => (text as Record<string, string | undefined>)[language] ?? text.en;
+
 export type EffectParam = {
   key: string;
-  label: { uz: string; en: string };
+  label: LocalText;
   min: number;
   max: number;
   step: number;
@@ -28,7 +34,7 @@ export type EffectDef = {
   id: number;
   name: string;
   category: EffectCategory;
-  description: { uz: string; en: string };
+  description: LocalText;
   engine: RenderEngine;
   status: EffectStatus;
   params: EffectParam[];
@@ -36,19 +42,19 @@ export type EffectDef = {
   formats: Array<"video">;
 };
 
-export const CATEGORIES: Array<{ id: EffectCategory; code: string; name: { uz: string; en: string } }> = [
-  { id: "velocity", code: "01", name: { uz: "Tezlik effektlari", en: "Velocity Effects" } },
-  { id: "visual", code: "02", name: { uz: "Vizual effektlar", en: "Visual Effects" } },
-  { id: "transition", code: "03", name: { uz: "O'tishlar", en: "Transitions" } },
-  { id: "color", code: "04", name: { uz: "Rang effektlari", en: "Color Effects" } },
-  { id: "text", code: "05", name: { uz: "Matn animatsiyalari", en: "Text Animations" } },
+export const CATEGORIES: Array<{ id: EffectCategory; code: string; name: LocalText }> = [
+  { id: "velocity", code: "01", name: { uz: "Tezlik effektlari", en: "Velocity Effects", ru: "Эффекты скорости", kk: "Жылдамдық эффектілері", ky: "Ылдамдык эффекттери" } },
+  { id: "visual", code: "02", name: { uz: "Vizual effektlar", en: "Visual Effects", ru: "Визуальные эффекты", kk: "Көрнекі эффектілер", ky: "Визуалдык эффекттер" } },
+  { id: "transition", code: "03", name: { uz: "O'tishlar", en: "Transitions", ru: "Переходы", kk: "Өтулер", ky: "Өтүүлөр" } },
+  { id: "color", code: "04", name: { uz: "Rang effektlari", en: "Color Effects", ru: "Цветовые эффекты", kk: "Түс эффектілері", ky: "Түс эффекттери" } },
+  { id: "text", code: "05", name: { uz: "Matn animatsiyalari", en: "Text Animations", ru: "Анимация текста", kk: "Мәтін анимациясы", ky: "Текст анимациясы" } },
 ];
 
-const intensity = (value: number): EffectParam => ({ key: "intensity", label: { uz: "Kuchi", en: "Intensity" }, min: 0, max: 100, step: 1, default: value });
-const speed = (value: number): EffectParam => ({ key: "speed", label: { uz: "Tezligi", en: "Speed" }, min: 1, max: 10, step: 1, default: value });
+const intensity = (value: number): EffectParam => ({ key: "intensity", label: { uz: "Kuchi", en: "Intensity", ru: "Сила", kk: "Күші", ky: "Күчү" }, min: 0, max: 100, step: 1, default: value });
+const speed = (value: number): EffectParam => ({ key: "speed", label: { uz: "Tezligi", en: "Speed", ru: "Скорость", kk: "Жылдамдығы", ky: "Ылдамдыгы" }, min: 1, max: 10, step: 1, default: value });
 
-const transitionLength: EffectParam = { key: "duration", label: { uz: "Davomiyligi (s)", en: "Duration (s)" }, min: 0.2, max: 1.5, step: 0.1, default: 0.6 };
-const curveStrength: EffectParam = { key: "intensity", label: { uz: "Egri chiziq keskinligi (%)", en: "Curve strength (%)" }, min: 20, max: 200, step: 10, default: 100 };
+const transitionLength: EffectParam = { key: "duration", label: { uz: "Davomiyligi (s)", en: "Duration (s)", ru: "Длительность (с)", kk: "Ұзақтығы (с)", ky: "Узактыгы (с)" }, min: 0.2, max: 1.5, step: 0.1, default: 0.6 };
+const curveStrength: EffectParam = { key: "intensity", label: { uz: "Egri chiziq keskinligi (%)", en: "Curve strength (%)", ru: "Крутизна кривой (%)", kk: "Қисық тіктігі (%)", ky: "Ийри сызыктын тиктиги (%)" }, min: 20, max: 200, step: 10, default: 100 };
 
 function def(id: number, name: string, category: EffectCategory, uz: string, en: string, engine: RenderEngine, status: EffectStatus, params: EffectParam[] = []): EffectDef {
   return { id, name, category, description: { uz, en }, engine, status, params, formats: ["video"] };
@@ -59,10 +65,10 @@ export const EFFECTS: readonly EffectDef[] = [
   // Tezlik klipning o'ziga yoziladi (effektlar zanjiriga emas): klip uzunligi, ijro va eksport shunga qarab o'zgaradi
   def(1, "Speed Ramp", "velocity", "Oddiy → keskin tezlashish → sekin harakat → oddiy", "Normal → sharp speed-up → slow motion → normal", "timeline", "ready", [curveStrength]),
   def(2, "Slow Motion", "velocity", "Butun klip sekinlashadi (klip uzayadi)", "The whole clip slows down (gets longer)", "timeline", "ready", [
-    { key: "speed", label: { uz: "Tezlik (x)", en: "Speed (x)" }, min: 0.1, max: 0.9, step: 0.05, default: 0.4 },
+    { key: "speed", label: { uz: "Tezlik (x)", en: "Speed (x)", ru: "Скорость (x)", kk: "Жылдамдық (x)", ky: "Ылдамдык (x)" }, min: 0.1, max: 0.9, step: 0.05, default: 0.4 },
   ]),
   def(3, "Fast Motion", "velocity", "Butun klip tezlashadi (klip qisqaradi)", "The whole clip speeds up (gets shorter)", "timeline", "ready", [
-    { key: "speed", label: { uz: "Tezlik (x)", en: "Speed (x)" }, min: 1.25, max: 10, step: 0.25, default: 3 },
+    { key: "speed", label: { uz: "Tezlik (x)", en: "Speed (x)", ru: "Скорость (x)", kk: "Жылдамдық (x)", ky: "Ылдамдык (x)" }, min: 1.25, max: 10, step: 0.25, default: 3 },
   ]),
   def(4, "Smooth Speed Transition", "velocity", "Oddiy tezlikdan tez tezlikka silliq o'tish", "Smooth change from normal to fast", "timeline", "ready", [curveStrength]),
 
@@ -85,12 +91,12 @@ export const EFFECTS: readonly EffectDef[] = [
   // 04 — Rang
   def(301, "Cinematic", "color", "Kino uslubidagi rang: kontrast, sovuq soyalar, iliq yorug'lik, qorong'i chekkalar", "Film grade: contrast, cool shadows, warm highlights, vignette", "webgl+ffmpeg", "ready", [
     intensity(70),
-    { key: "vignette", label: { uz: "Chekka qorong'iligi", en: "Vignette" }, min: 0, max: 100, step: 1, default: 50 },
+    { key: "vignette", label: { uz: "Chekka qorong'iligi", en: "Vignette", ru: "Виньетка", kk: "Виньетка", ky: "Виньетка" }, min: 0, max: 100, step: 1, default: 50 },
   ]),
   def(302, "Teal & Orange", "color", "Soyalar moviy, teri va yorug'lik to'q sariq", "Teal shadows, orange skin and highlights", "webgl+ffmpeg", "ready", [intensity(60)]),
   def(303, "Vintage", "color", "Eski surat: so'ngan ranglar, xira qora, iliq tus, qorong'i chekkalar", "Old photo: faded colors, lifted blacks, warm tint, vignette", "webgl+ffmpeg", "ready", [intensity(70)]),
   def(304, "Black & White", "color", "Oq-qora tasvir", "Black and white", "webgl+ffmpeg", "ready", [
-    { key: "contrast", label: { uz: "Kontrast", en: "Contrast" }, min: 0, max: 100, step: 1, default: 55 },
+    { key: "contrast", label: { uz: "Kontrast", en: "Contrast", ru: "Контраст", kk: "Контраст", ky: "Контраст" }, min: 0, max: 100, step: 1, default: 55 },
   ]),
   def(305, "HDR Style", "color", "Aniq detallar, kuchli kontrast, to'yingan ranglar", "Crisp detail, strong contrast, rich colors", "webgl+ffmpeg", "ready", [intensity(60)]),
 

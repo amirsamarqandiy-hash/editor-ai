@@ -3,7 +3,7 @@ import { IconButton, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import type { TimelineAction } from "../timeline/timelineReducer";
 import type { Clip } from "../types";
-import { formatEffectId, getEffect } from "./catalog";
+import { formatEffectId, getEffect, localize } from "./catalog";
 import type { EffectInstance } from "./types";
 
 type Props = {
@@ -49,7 +49,7 @@ export function AppliedEffects({ effects, videoClips, dispatch }: Props) {
               {effect.params.map((param) => (
                 <label key={param.key} className="ve-fx__param">
                   <span>
-                    {param.label[language]} <strong>{item.params[param.key]}</strong>
+                    {localize(param.label, language)} <strong>{item.params[param.key]}</strong>
                   </span>
                   <input
                     type="range"

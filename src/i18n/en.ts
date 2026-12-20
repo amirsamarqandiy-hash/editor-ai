@@ -129,6 +129,9 @@ export const en: Record<TranslationKey, string> = {
 
   "lang.uz": "O'zbekcha",
   "lang.en": "English",
+  "lang.ru": "Русский",
+  "lang.kk": "Қазақша",
+  "lang.ky": "Кыргызча",
 
   "ds.title": "Design system",
   "ds.subtitle": "Shared components used across every part of EDITOR AI.",

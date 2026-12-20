@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Badge, Button, Input, Modal, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
-import { CATEGORIES, EFFECTS, defaultParams, showcaseParams, formatEffectId, getEffect, type ChainItem, type EffectCategory, type EffectDef } from "./catalog";
+import { CATEGORIES, EFFECTS, defaultParams, showcaseParams, formatEffectId, getEffect, localize, type ChainItem, type EffectCategory, type EffectDef } from "./catalog";
 import { EffectPreview } from "./preview/EffectPreview";
 import { SpeedCurve } from "./velocity/SpeedCurve";
 import { buildSpeed } from "./velocity/speedMath.ts";
@@ -51,7 +51,7 @@ export function EffectsLibrary({ selectedClipId, selectedClipLabel, selectedClip
         </button>
         {CATEGORIES.map((item) => (
           <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
-            {item.code} {item.name[language]}
+            {item.code} {localize(item.name, language)}
           </button>
         ))}
       </div>
@@ -59,7 +59,7 @@ export function EffectsLibrary({ selectedClipId, selectedClipLabel, selectedClip
       {CATEGORIES.filter((item) => list.some((effect) => effect.category === item.id)).map((item) => (
         <div key={item.id} className="ve-fx__group">
           <h3 className="ve-fx__group-title">
-            {item.code} — {item.name[language]}
+            {item.code} — {localize(item.name, language)}
           </h3>
           <div className="ve-fx__grid">
             {list
@@ -146,7 +146,7 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       open
       onClose={onClose}
       title={`${formatEffectId(effect.id)} · ${effect.name}`}
-      description={effect.description[language]}
+      description={localize(effect.description, language)}
       closeLabel={t("common.close")}
       size="lg"
       footer={
@@ -190,7 +190,7 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
           effect.params.map((param) => (
             <label key={param.key} className="ve-fx__param">
               <span>
-                {param.label[language]} <strong>{params[param.key]}</strong>
+                {localize(param.label, language)} <strong>{params[param.key]}</strong>
               </span>
               <input type="range" min={param.min} max={param.max} step={param.step} value={params[param.key]} onChange={(event) => change(param.key, Number(event.target.value))} />
             </label>

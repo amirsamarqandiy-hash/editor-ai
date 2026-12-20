@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Page } from "../../app/Page";
 import { hrefFor } from "../../app/useRoute";
 import { Badge, Button, Card, EmptyState, ErrorState, Icon, Input, LoadingState, Menu, Modal, Notice, useToast } from "../../design-system";
-import { useI18n } from "../../i18n/i18n-context";
+import { useI18n, type Language } from "../../i18n/i18n-context";
 import { ApiFailure, projectsApi, type ProjectListItem, type ProjectType } from "../../services/projectsApi";
 import { reportServerOffline, reportServerOnline } from "../../services/useServerStatus";
 import { formatBytes } from "../video-editor/media/validateFile";
@@ -14,6 +14,9 @@ import "./projects.css";
  */
 
 type Filter = "all" | ProjectType;
+
+/** Sana formati: o'zbekchada brauzerlar "uz" ni har xil ko'rsatadi, shuning uchun kun.oy.yil ko'rinishidagi en-GB olinadi. */
+const DATE_LOCALES: Record<Language, string> = { uz: "en-GB", en: "en-US", ru: "ru-RU", kk: "kk-KZ", ky: "ky-KG" };
 type Loaded = { status: "loading" } | { status: "error"; offline: boolean } | { status: "ready"; items: ProjectListItem[] };
 
 function clock(seconds: number): string {
@@ -57,7 +60,7 @@ export function ProjectsPage() {
 
   // O'zbek sanasi brauzerda g'alati chiqadi ("2026 M12 18"), shuning uchun kun.oy.yil ko'rinishi (en-GB) ishlatiladi
   const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(language === "uz" ? "en-GB" : "en-US", { day: "2-digit", month: language === "uz" ? "2-digit" : "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: language !== "uz" }),
+    () => new Intl.DateTimeFormat(DATE_LOCALES[language], { day: "2-digit", month: language === "en" ? "short" : "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: language === "en" }),
     [language],
   );
 

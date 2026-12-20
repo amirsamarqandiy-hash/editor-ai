@@ -1,10 +1,13 @@
 import { createContext, useContext } from "react";
 import { en } from "./en";
+import { kk } from "./kk";
+import { ky } from "./ky";
+import { ru } from "./ru";
 import { uz, type TranslationKey } from "./uz";
 
-export type Language = "uz" | "en";
-export const LANGUAGES: readonly Language[] = ["uz", "en"];
-export const dictionaries: Record<Language, Record<TranslationKey, string>> = { uz, en };
+export type Language = "uz" | "en" | "ru" | "kk" | "ky";
+export const LANGUAGES: readonly Language[] = ["uz", "en", "ru", "kk", "ky"];
+export const dictionaries: Record<Language, Record<TranslationKey, string>> = { uz, en, ru, kk, ky };
 
 export type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
