@@ -6,6 +6,7 @@ import { motion2dApi } from './server/motion2dApi.ts'
 import { projectsApi } from './server/projectsApi.ts'
 import { renderApi } from './server/renderApi.ts'
 import { subtitleApi } from './server/subtitleApi.ts'
+import { mediaToolsApi } from './server/mediaToolsApi.ts'
 
 /** Lokal xizmatlarni (FFmpeg eksport va loyihalarni saqlash) dev va preview serveriga ulaydi. */
 function localServices(): Plugin {
@@ -18,6 +19,7 @@ function localServices(): Plugin {
       server.middlewares.use('/api/ai', aiApi)
       server.middlewares.use('/api/subtitles', subtitleApi)
       server.middlewares.use('/api/motion2d', motion2dApi)
+      server.middlewares.use('/api/media-tools', mediaToolsApi)
     },
     configurePreviewServer: (server) => {
       server.middlewares.use('/api/export', exportApi)
@@ -26,6 +28,7 @@ function localServices(): Plugin {
       server.middlewares.use('/api/ai', aiApi)
       server.middlewares.use('/api/subtitles', subtitleApi)
       server.middlewares.use('/api/motion2d', motion2dApi)
+      server.middlewares.use('/api/media-tools', mediaToolsApi)
     },
   }
 }

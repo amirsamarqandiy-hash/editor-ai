@@ -1796,3 +1796,110 @@
   transform: translateY(-50%);
   pointer-events: none;
 }
+
+/* Inspektordagi AI vositalar */
+.ve-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.ve-tools__title {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ve-tools__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+
+.ve-tools__row p {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.ve-tools__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-tools__badge {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.ve-tools__warn {
+  color: var(--warning, #f5a524);
+}
+
+.ve-tools__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.ve-tools__field input {
+  accent-color: var(--accent);
+}
+
+.ve-tools__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ve-tools__chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border-1);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.ve-tools__chip[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.ve-tools__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.ve-tools__bar {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--bg-2);
+}
+
+.ve-tools__bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}

@@ -6,6 +6,7 @@ import { clipDuration, formatTime, layoutTrack, sourceTimeAt } from "../timeline
 import { findClip, type TimelineAction } from "../timeline/timelineReducer";
 import { formatEffectId, getEffect } from "../effects/catalog";
 import { SpeedCurve } from "../effects/velocity/SpeedCurve";
+import { ClipTools } from "./ClipTools";
 import { MIN_CLIP_DURATION, type MediaItem, type TimelineTracks } from "../types";
 
 type ClipInspectorProps = {
@@ -15,12 +16,13 @@ type ClipInspectorProps = {
   store: PlaybackStore;
   dispatch: (action: TimelineAction) => void;
   onDeselect: () => void;
+  importFile: (file: File, onReady?: (item: MediaItem) => void) => void;
 };
 
 const STEP = 0.1;
 
 /** Tanlangan klip sozlamalari: aniq qisqartirish, ovoz, bo'lish, nusxa, tartib va o'chirish. Telefonda ham qulay. */
-export function ClipInspector({ tracks, selectedClipId, mediaById, store, dispatch, onDeselect }: ClipInspectorProps) {
+export function ClipInspector({ tracks, selectedClipId, mediaById, store, dispatch, onDeselect, importFile }: ClipInspectorProps) {
   const { t } = useI18n();
   const time = usePlaybackTime(store);
   const found = selectedClipId ? findClip(tracks, selectedClipId) : null;
@@ -124,6 +126,8 @@ export function ClipInspector({ tracks, selectedClipId, mediaById, store, dispat
           )}
         </div>
       )}
+
+      {media?.status === "ready" && <ClipTools key={clip.id} clip={clip} track={track} media={media} dispatch={dispatch} importFile={importFile} />}
 
       <VolumeField key={`vol-${clip.id}-${clip.volume}`} value={clip.volume} label={t("inspector.volume")} onCommit={(volume) => dispatch({ type: "volume", clipId: clip.id, volume })} />
 

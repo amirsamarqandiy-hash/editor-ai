@@ -41,6 +41,8 @@ export type TimelineAction =
   | { type: "trim"; clipId: string; inPoint: number; outPoint: number; maxDuration: number }
   | { type: "split"; clipId: string; at: number; newId: string }
   | { type: "duplicate"; clipId: string; newId: string }
+  /** Bitta klipni bir nechta klipga almashtirish (jimliklarni kesish, sahnalarga bo'lish, yangi fayl bilan almashtirish). */
+  | { type: "replace"; clipId: string; clips: Clip[] }
   | { type: "volume"; clipId: string; volume: number }
   /** Saqlangan loyihani ochish: tarix tozalanadi. */
   | { type: "load"; tracks: TimelineTracks; effects?: EffectInstance[] }
@@ -142,6 +144,13 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
       list.splice(found.index + 1, 0, { ...found.clip, id: action.newId });
       return updateTrack(tracks, found.track, list);
     }
+    case "replace": {
+      const found = findClip(tracks, action.clipId);
+      if (!found || action.clips.length === 0) return tracks;
+      const list = [...tracks[found.track]];
+      list.splice(found.index, 1, ...action.clips);
+      return updateTrack(tracks, found.track, list);
+    }
     case "volume": {
       const found = findClip(tracks, action.clipId);
       if (!found) return tracks;
@@ -191,10 +200,10 @@ const clipIds = (tracks: TimelineTracks) => new Set(TRACKS.flatMap((track) => tr
 /** Klip o'chirilsa, unga bog'langan effektlar ham olib tashlanadi; bo'linsa yoki nusxalansa, yangi bo'lakka ham o'tadi. */
 function syncEffects(effects: EffectInstance[], action: TimelineAction, tracks: TimelineTracks): EffectInstance[] {
   let next = effects;
-  if ((action.type === "split" || action.type === "duplicate") && tracks !== undefined) {
-    const copies = effects
-      .filter((effect) => effect.scope.kind === "clip" && effect.scope.clipId === action.clipId)
-      .map((effect) => ({ ...effect, id: crypto.randomUUID(), scope: { kind: "clip" as const, clipId: action.newId } }));
+  if ((action.type === "split" || action.type === "duplicate" || action.type === "replace") && tracks !== undefined) {
+    const targets = action.type === "replace" ? action.clips.map((clip) => clip.id).filter((id) => id !== action.clipId) : [action.newId];
+    const own = effects.filter((effect) => effect.scope.kind === "clip" && effect.scope.clipId === action.clipId);
+    const copies = targets.flatMap((clipId) => own.map((effect) => ({ ...effect, id: crypto.randomUUID(), scope: { kind: "clip" as const, clipId } })));
     if (copies.length) next = [...next, ...copies];
   }
   const alive = clipIds(tracks);

@@ -274,7 +274,10 @@ export function VideoEditorPage() {
   );
 
   const inspector = (
-    <ClipInspector tracks={tracks} selectedClipId={activeClipId} mediaById={mediaById} store={store} dispatch={dispatch} onDeselect={() => setSelectedClipId(null)} />
+    <ClipInspector tracks={tracks} selectedClipId={activeClipId} mediaById={mediaById} store={store} dispatch={dispatch}
+      onDeselect={() => setSelectedClipId(null)}
+      importFile={(file, onReady) => library.importFiles([file], { onReady })}
+    />
   );
 
   const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
