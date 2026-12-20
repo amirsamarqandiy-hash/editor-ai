@@ -13,7 +13,9 @@ import { MediaLibrary } from "./components/MediaLibrary";
 import { PreviewPlayer } from "./components/PreviewPlayer";
 import { SubtitlePanel } from "./components/SubtitlePanel";
 import { useAutoSubtitles } from "./subtitles/useAutoSubtitles";
-import type { ChainItem } from "./effects/catalog";
+import { getEffect, type ChainItem } from "./effects/catalog";
+import { buildSpeed } from "./effects/velocity/speedMath.ts";
+import { TRANSITION_DEFAULT } from "./effects/transitions/transitions.ts";
 import { AppliedEffects } from "./effects/AppliedEffects";
 import { EffectsLibrary } from "./effects/EffectsLibrary";
 import { Timeline } from "./components/Timeline";
@@ -282,10 +284,26 @@ export function VideoEditorPage() {
     <EffectsLibrary
       selectedClipId={selectedVideoIndex >= 0 ? activeClipId : null}
       selectedClipLabel={selectedVideoIndex >= 0 ? t("fx.clipN", { n: selectedVideoIndex + 1 }) : undefined}
+      selectedClipIsLast={selectedVideoIndex >= 0 && selectedVideoIndex === tracks.video.length - 1}
       hasTimeline={tracks.video.length > 0}
       trial={trialFx}
       onTrial={setTrialFx}
-      onApply={(effectId, params, scope) => dispatch({ type: "effectAdd", effect: { id: crypto.randomUUID(), effectId, params, scope, enabled: true } })}
+      onApply={(effectId, params, scope) => {
+        if (getEffect(effectId)?.category === "transition") {
+          // O'tish klip oxiriga; "hammasi" — oxirgisidan boshqa barcha video kliplar (bitta Undo qadami)
+          const clipIds = scope.kind === "clip" ? [scope.clipId] : tracks.video.slice(0, -1).map((clip) => clip.id);
+          dispatch({ type: "transition", clipIds, transition: { id: effectId, duration: params.duration ?? TRANSITION_DEFAULT } });
+          return;
+        }
+        if (getEffect(effectId)?.category === "velocity") {
+          // Tezlik klipning o'ziga yoziladi; "butun video" — barcha video kliplar, bitta Undo qadami
+          const speed = buildSpeed(effectId, params);
+          const clipIds = scope.kind === "clip" ? [scope.clipId] : tracks.video.map((clip) => clip.id);
+          if (speed) dispatch({ type: "speed", clipIds, speed });
+          return;
+        }
+        dispatch({ type: "effectAdd", effect: { id: crypto.randomUUID(), effectId, params, scope, enabled: true } });
+      }}
     />
   );
   const appliedPanel = <AppliedEffects effects={effects} videoClips={tracks.video} dispatch={dispatch} />;

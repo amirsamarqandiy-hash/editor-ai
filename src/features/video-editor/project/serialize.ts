@@ -16,8 +16,11 @@ import {
   type TimelineTracks,
 } from "../types";
 import { EMPTY_TRACKS } from "../timeline/timelineReducer";
+import { clipDuration } from "../timeline/timelineMath";
+import { parseSpeed } from "../effects/velocity/speedMath.ts";
 import { cleanParams, getEffect } from "../effects/catalog";
 import type { EffectInstance } from "../effects/types";
+import { parseTransition } from "../effects/transitions/transitions.ts";
 import { isObject, MEDIA_ID, MIME, number } from "../../projects/validate";
 
 /*
@@ -79,7 +82,7 @@ export function buildProjectData(state: VideoProjectState, media: MediaItem[]): 
 /** "Loyihalarim" kartasi uchun qisqa ma'lumot. */
 export function buildSummary(data: VideoProjectData) {
   const clips = TRACKS.reduce((sum, track) => sum + data.tracks[track].length, 0);
-  const lengths = TRACKS.map((track) => data.tracks[track].reduce((sum, clip) => sum + (clip.outPoint - clip.inPoint), 0));
+  const lengths = TRACKS.map((track) => data.tracks[track].reduce((sum, clip) => sum + clipDuration(clip), 0));
   const firstVideo = data.tracks.video[0];
   const cover = data.media.find((item) => item.id === firstVideo?.mediaId) ?? data.media.find((item) => item.kind === "video");
   return {
@@ -135,7 +138,9 @@ function parseTracks(value: unknown, media: SavedMedia[]): TimelineTracks {
       const volume = number(item.volume, 0, 1);
       if (inPoint === null || outPoint === null || volume === null || outPoint - inPoint < MIN_CLIP_DURATION - 1e-6) continue;
       ids.add(item.id);
-      clips.push({ id: item.id, mediaId: item.mediaId as string, inPoint, outPoint, volume });
+      const speed = track === "video" ? parseSpeed(item.speed) : null;
+      const transition = track === "video" ? parseTransition(item.transition) : null;
+      clips.push({ id: item.id, mediaId: item.mediaId as string, inPoint, outPoint, volume, ...(speed ? { speed } : {}), ...(transition ? { transition } : {}) });
     }
     tracks[track] = clips;
   }
@@ -149,7 +154,7 @@ function parseEffects(value: unknown): EffectInstance[] {
   for (const item of value.slice(0, 200)) {
     if (!isObject(item) || typeof item.id !== "string" || typeof item.effectId !== "number" || !isObject(item.scope)) continue;
     const effect = getEffect(item.effectId);
-    if (!effect || effect.status !== "ready") continue;
+    if (!effect || effect.status !== "ready" || effect.engine !== "webgl+ffmpeg") continue;
     const scope = item.scope.kind === "clip" && typeof item.scope.clipId === "string" ? { kind: "clip" as const, clipId: item.scope.clipId } : { kind: "all" as const };
     result.push({ id: item.id.slice(0, 64), effectId: effect.id, scope, params: cleanParams(effect, item.params), enabled: item.enabled !== false });
   }

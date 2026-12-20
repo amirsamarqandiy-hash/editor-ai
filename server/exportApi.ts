@@ -17,6 +17,10 @@ import { join } from "node:path";
 import { Transform } from "node:stream";
 import { chainFilter, parseChain } from "./effectsFfmpeg.ts";
 import type { ChainItem } from "../src/features/video-editor/effects/catalog.ts";
+import { speedPlan } from "./speedFfmpeg.ts";
+import { outputLength, parseSpeed, type SpeedSetting } from "../src/features/video-editor/effects/velocity/speedMath.ts";
+import { transitionFilter } from "./transitionsFfmpeg.ts";
+import { parseTransition, transitionParts, type TransitionSetting } from "../src/features/video-editor/effects/transitions/transitions.ts";
 import { pipeline } from "node:stream/promises";
 
 const ROOT = join(tmpdir(), "editora-export");
@@ -40,7 +44,7 @@ type Job = {
   size?: number;
 };
 
-type ClipSpec = { file: number; in: number; out: number; volume: number; effects: ChainItem[] };
+type ClipSpec = { file: number; in: number; out: number; volume: number; effects: ChainItem[]; speed: SpeedSetting | null; transition: TransitionSetting | null };
 type SubStyle = { preset: "plain" | "pop" | "box" | "glow"; color: string };
 type CueSpec = { start: number; end: number; text: string; /** Pastki cheti: kadr balandligining ulushi */ y?: number };
 type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[]; subStyle: SubStyle };
@@ -85,7 +89,7 @@ function list(value: unknown, max: number): Record<string, unknown>[] {
 }
 
 function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
-  const clips = (value: unknown): ClipSpec[] =>
+  const clips = (value: unknown, isVideo = false): ClipSpec[] =>
     list(value, MAX_CLIPS).map((item) => {
       const file = num(item.file, 0, fileCount - 1);
       const start = num(item.in, 0, 86400);
@@ -97,7 +101,12 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
       } catch {
         throw new ApiError(400, "bad-request");
       }
-      return { file, in: start, out: end, volume: num(item.volume, 0, 1), effects };
+      // Tezlik faqat video kliplarda; berilgan bo'lsa-yu noto'g'ri bo'lsa — rad etiladi
+      const speed = isVideo && item.speed !== undefined && item.speed !== null ? parseSpeed(item.speed) : null;
+      if (isVideo && item.speed && !speed) throw new ApiError(400, "bad-request");
+      const transition = isVideo && item.transition !== undefined && item.transition !== null ? parseTransition(item.transition) : null;
+      if (isVideo && item.transition && !transition) throw new ApiError(400, "bad-request");
+      return { file, in: start, out: end, volume: num(item.volume, 0, 1), effects, speed, transition };
     });
   const audioLanes = (value: unknown): unknown[] => {
     if (!Array.isArray(value) || value.length > 3) throw new ApiError(400, "bad-request");
@@ -121,13 +130,15 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
     preset: presets.find((preset) => preset === rawStyle.preset) ?? "plain",
     color: typeof rawStyle.color === "string" && /^#[0-9a-f]{6}$/i.test(rawStyle.color) ? rawStyle.color : "#ffd60a",
   };
-  const spec: Spec = { width, height, fps, quality, video: clips(data.video), audio: audioLanes(data.audio).map(clips).filter((lane) => lane.length > 0), subtitles, subStyle };
+  const spec: Spec = { width, height, fps, quality, video: clips(data.video, true), audio: audioLanes(data.audio).map((lane) => clips(lane)).filter((lane) => lane.length > 0), subtitles, subStyle };
   const total = totalSeconds(spec);
   if (total <= 0 || total > MAX_SECONDS) throw new ApiError(400, "bad-request");
   return spec;
 }
 
-const length = (clips: ClipSpec[]) => clips.reduce((sum, clip) => sum + (clip.out - clip.in), 0);
+/** Klipning yakuniy videodagi uzunligi (tezlik effekti hisobga olinadi). */
+const clipSeconds = (clip: ClipSpec) => outputLength(clip.out - clip.in, clip.speed ?? undefined);
+const length = (clips: ClipSpec[]) => clips.reduce((sum, clip) => sum + clipSeconds(clip), 0);
 const totalSeconds = (spec: Spec) => Math.max(length(spec.video), ...spec.audio.map(length));
 
 // ---------- Subtitr (ASS) ----------
@@ -256,19 +267,25 @@ async function render(job: Job, spec: Spec, ffmpeg: string, ffprobe: string) {
 
   // 1) Har bir video klipni bir xil ko'rinishga keltirish (bittadan — xotira tejaladi)
   const segments: string[] = [];
-  for (const clip of spec.video) {
+  const durations = spec.video.map(clipSeconds);
+  const transitions = spec.video.map((clip) => clip.transition ?? undefined);
+  for (const [index, clip] of spec.video.entries()) {
     const info = probes.get(clip.file)!;
     if (!info.hasVideo) throw new Error("bad-file");
-    const seconds = clip.out - clip.in;
+    const plan = speedPlan(clip.speed, clip.out - clip.in);
+    const seconds = plan.seconds;
     const name = `v${segments.length}.mkv`;
+    const parts = transitionParts(durations, transitions, index);
+    const videoFilter = [plan.video, fit, clip.effects.length ? chainFilter(clip.effects, w, h) : "", transitionFilter(parts, w, h, fps)].filter(Boolean).join(",");
+    const audioFilter = [plan.audio, `volume=${clip.volume.toFixed(3)},aresample=48000,apad`].filter(Boolean).join(",");
     await step(seconds, [
       "-ss", clip.in.toFixed(3),
       ...input(`input${clip.file}`),
       ...(info.hasAudio ? [] : silence),
       "-map", "0:v:0",
       "-map", info.hasAudio ? "0:a:0" : "1:a:0",
-      "-vf", clip.effects.length ? `${fit},${chainFilter(clip.effects, w, h)}` : fit,
-      "-af", `volume=${clip.volume.toFixed(3)},aresample=48000,apad`,
+      "-vf", videoFilter,
+      "-af", audioFilter,
       ...videoCodec, ...pcm,
       "-t", seconds.toFixed(3),
       name,

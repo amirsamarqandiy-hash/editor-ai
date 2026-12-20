@@ -1,5 +1,7 @@
 import { MIN_CLIP_DURATION, TRACKS, type Clip, type TimelineTracks, type Track } from "../types";
 import { clamp } from "./timelineMath";
+import { splitSpeed, type SpeedSetting } from "../effects/velocity/speedMath.ts";
+import type { TransitionSetting } from "../effects/transitions/transitions.ts";
 import type { EffectInstance } from "../effects/types";
 
 /*
@@ -46,6 +48,10 @@ export type TimelineAction =
   | { type: "set"; tracks: TimelineTracks }
   | { type: "undo" }
   | { type: "redo" }
+  /** Tezlik effekti: bir yoki bir nechta video klipga (null — oddiy tezlikka qaytarish). */
+  | { type: "speed"; clipIds: string[]; speed: SpeedSetting | null }
+  /** O'tish: klip(lar) oxiriga (null — olib tashlash). */
+  | { type: "transition"; clipIds: string[]; transition: TransitionSetting | null }
   | EffectAction;
 
 export const EMPTY_TRACKS: TimelineTracks = { video: [], audio1: [], audio2: [], audio3: [] };
@@ -121,7 +127,12 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
       const { clip } = found;
       if (action.at <= clip.inPoint + MIN_CLIP_DURATION || action.at >= clip.outPoint - MIN_CLIP_DURATION) return tracks;
       const list = [...tracks[found.track]];
-      list.splice(found.index, 1, { ...clip, outPoint: action.at }, { ...clip, id: action.newId, inPoint: action.at });
+      // Tezlik egri chizig'i ham ikkiga bo'linadi: har bo'lak o'z qismini saqlaydi, timeline'dagi joy o'zgarmaydi
+      const [first, second] = clip.speed ? splitSpeed(clip.speed, clip.outPoint - clip.inPoint, action.at - clip.inPoint) : [undefined, undefined];
+      // O'tish klip OXIRIDA turadi: kesilganda ikkinchi bo'lakda qoladi
+      const head: Clip = { ...clip, outPoint: action.at, speed: first };
+      delete head.transition;
+      list.splice(found.index, 1, head, { ...clip, id: action.newId, inPoint: action.at, speed: second });
       return updateTrack(tracks, found.track, list);
     }
     case "duplicate": {
@@ -142,6 +153,34 @@ function apply(tracks: TimelineTracks, action: TimelineAction): TimelineTracks {
     }
     case "set":
       return action.tracks;
+    case "transition": {
+      const ids = new Set(action.clipIds);
+      let changed = false;
+      const video = tracks.video.map((clip) => {
+        if (!ids.has(clip.id)) return clip;
+        changed = true;
+        const next = { ...clip };
+        if (action.transition) next.transition = action.transition;
+        else delete next.transition;
+        return next;
+      });
+      return changed ? { ...tracks, video } : tracks;
+    }
+    case "speed": {
+      const ids = new Set(action.clipIds);
+      let changed = false;
+      const video = tracks.video.map((clip) => {
+        if (!ids.has(clip.id)) return clip;
+        changed = true;
+        if (!action.speed) {
+          const rest = { ...clip };
+          delete rest.speed;
+          return rest;
+        }
+        return { ...clip, speed: action.speed };
+      });
+      return changed ? { ...tracks, video } : tracks;
+    }
     default:
       return tracks;
   }

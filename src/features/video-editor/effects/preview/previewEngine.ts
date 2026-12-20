@@ -1,5 +1,15 @@
 import type { ChainItem } from "../catalog";
 import { FxRenderer } from "../webgl/renderer";
+import type { TransitionPart } from "../transitions/transitions";
+
+/** O'tish namunasi: 3 soniyalik siklning o'rtasida chiqish va darhol kirish. */
+export function demoParts(id: number, duration: number): TransitionPart[] {
+  const half = duration / 2;
+  return [
+    { id, start: 1.5 - half, len: half, dir: 1 },
+    { id, start: 1.5, len: half, dir: -1 },
+  ];
+}
 
 /*
  * Kartochka namunalari uchun YAGONA WebGL dvigateli (brauzerda WebGL oynalari soni cheklangan, kompyuter ham kuchsiz).
@@ -10,7 +20,7 @@ import { FxRenderer } from "../webgl/renderer";
 export const LOOP_SECONDS = 3;
 const FRAME_MS = 1000 / 20;
 
-type Slot = { target: HTMLCanvasElement; chain: () => readonly ChainItem[] };
+type Slot = { target: HTMLCanvasElement; chain: () => readonly ChainItem[]; parts: () => readonly TransitionPart[] };
 
 /** Binolar: o'lchamdan qat'i nazar bir xil (tasodifiy emas — har kadrda miltillamasligi uchun). */
 const BUILDINGS = [
@@ -102,8 +112,8 @@ class PreviewEngine {
   private frame = 0;
   private last = 0;
 
-  register(target: HTMLCanvasElement, chain: () => readonly ChainItem[]) {
-    const slot = { target, chain };
+  register(target: HTMLCanvasElement, chain: () => readonly ChainItem[], parts: () => readonly TransitionPart[] = () => []) {
+    const slot = { target, chain, parts };
     this.slots.add(slot);
     if (this.slots.size === 1) this.frame = requestAnimationFrame(this.tick);
     return () => {
@@ -150,7 +160,7 @@ class PreviewEngine {
         this.gl.height = height;
       }
       try {
-        this.renderer.render(this.scene, width, height, slot.chain(), t);
+        this.renderer.render(this.scene, width, height, slot.chain(), t, slot.parts());
         out.drawImage(this.gl, 0, 0);
       } catch (error) {
         console.error("[effects preview]", error);

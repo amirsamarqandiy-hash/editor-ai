@@ -16,7 +16,7 @@ export function parseChain(value: unknown): ChainItem[] {
   if (!Array.isArray(value) || value.length > MAX_CHAIN) throw new Error("bad-effects");
   return value.map((item) => {
     const effect = typeof item === "object" && item !== null && typeof (item as ChainItem).id === "number" ? getEffect((item as ChainItem).id) : undefined;
-    if (!effect || effect.status !== "ready") throw new Error("bad-effects");
+    if (!effect || effect.status !== "ready" || effect.engine !== "webgl+ffmpeg") throw new Error("bad-effects");
     return { id: effect.id, params: cleanParams(effect, (item as ChainItem).params) };
   });
 }
@@ -84,6 +84,17 @@ function filterFor(item: ChainItem, w: number, h: number, index: number): string
     }
     case 302:
       return `colorbalance=rs=${n(-0.2 * k)}:bs=${n(0.2 * k)}:rh=${n(0.2 * k)}:gh=${n(0.05 * k)}:bh=${n(-0.2 * k)},eq=saturation=${n(1 + 0.2 * k)}`;
+    case 303: {
+      const parts = [
+        `eq=contrast=${n(1 - 0.2 * k)}:saturation=${n(1 - 0.45 * k)}:brightness=${n(0.03 * k)}`,
+        `colorbalance=rs=${n(0.06 * k)}:gs=${n(0.03 * k)}:bs=${n(-0.05 * k)}:rh=${n(0.08 * k)}:gh=${n(0.03 * k)}:bh=${n(-0.1 * k)}`,
+      ];
+      if (k > 0) parts.push(`vignette=angle=${n(0.6 * k)}`);
+      return parts.join(",");
+    }
+    case 305:
+      // unsharp 5x5 faqat yorug'lik (luma) kanaliga, keyin kontrast va to'yinganlik
+      return `unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount=${n(1.2 * k)}:chroma_amount=0,eq=contrast=${n(1 + 0.12 * k)}:saturation=${n(1 + 0.35 * k)}`;
     case 304:
       return `hue=s=0,eq=contrast=${n(0.5 + (p.contrast ?? 50) / 100)}`;
     default:

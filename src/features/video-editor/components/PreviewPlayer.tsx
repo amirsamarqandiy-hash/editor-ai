@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Icon, IconButton, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
-import { findAt, formatTime, layoutTrack, type PlacedClip } from "../timeline/timelineMath";
+import { findAt, formatTime, layoutTrack, type PlacedClip, sourceTimeAt, clipTransitionParts } from "../timeline/timelineMath";
+import { rateAt } from "../effects/velocity/speedMath.ts";
 import { subtitleAnchor } from "../subtitles/placement";
 import type { ChainItem } from "../effects/catalog";
 import { FxLayer } from "../effects/FxLayer";
@@ -48,7 +49,8 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
   const fxChain = activeVideo && trial ? [...baseChain, trial] : baseChain;
   const [fxBroken, setFxBroken] = useState(false);
   const onFxUnavailable = useCallback(() => setFxBroken(true), []);
-  const showFx = fxChain.length > 0 && !fxBroken;
+  const fxParts = activeVideo ? clipTransitionParts(tracks.video, activeVideo.index) : [];
+  const showFx = (fxChain.length > 0 || fxParts.length > 0) && !fxBroken;
   const cue = subtitles.find((item) => time >= item.start && time < item.end && item.text.trim());
 
   /** Bitta media elementni berilgan vaqtga moslaydi. Qaysi klip o'ynayotganini qaytaradi. */
@@ -66,8 +68,11 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
         el.dataset.mediaId = media.id;
         el.src = media.url;
       }
-      const local = hit.clip.inPoint + (at - hit.start);
-      if (el.readyState >= 1 && Math.abs(el.currentTime - local) > (isPlaying ? 0.3 : 0.03)) {
+      // Tezlik effekti: timeline vaqti manba vaqtiga aylantiriladi, ijro tezligi egri chiziq bo'yicha
+      const local = sourceTimeAt(hit.clip, at - hit.start);
+      const rate = rateAt(hit.clip.speed, at - hit.start, hit.end - hit.start);
+      if (Math.abs(el.playbackRate - rate) > 0.01) el.playbackRate = Math.min(16, Math.max(0.0625, rate));
+      if (el.readyState >= 1 && Math.abs(el.currentTime - local) > (isPlaying ? 0.3 * Math.max(1, rate) : 0.03)) {
         el.currentTime = local;
       }
       el.volume = hit.clip.volume;
@@ -178,7 +183,7 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
       </div>
       <div className={screenClass} onClick={togglePlay}>
         <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden", showFx && "is-under-fx")} />
-        {showFx && activeVideo && <FxLayer video={videoRef} chain={fxChain} localTime={Math.max(0, time - activeVideo.start)} onUnavailable={onFxUnavailable} />}
+        {showFx && activeVideo && <FxLayer video={videoRef} chain={fxChain} parts={fxParts} localTime={Math.max(0, time - activeVideo.start)} onUnavailable={onFxUnavailable} />}
         {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
         {cue && (
           <span

@@ -11,7 +11,7 @@
 
 export type EffectCategory = "velocity" | "visual" | "transition" | "color" | "text";
 /** Effekt qaysi dvigatelda chiziladi. preview — jonli ko'rinish, render — yakuniy video. */
-export type RenderEngine = "webgl+ffmpeg" | "timeline" | "ffmpeg-xfade" | "css+ass" | "blender";
+export type RenderEngine = "webgl+ffmpeg" | "timeline" | "transition" | "css+ass" | "blender";
 /** ready — to'liq ishlaydi; planned — katalogda bor, keyingi bosqichda qo'shiladi. */
 export type EffectStatus = "ready" | "planned";
 
@@ -47,16 +47,24 @@ export const CATEGORIES: Array<{ id: EffectCategory; code: string; name: { uz: s
 const intensity = (value: number): EffectParam => ({ key: "intensity", label: { uz: "Kuchi", en: "Intensity" }, min: 0, max: 100, step: 1, default: value });
 const speed = (value: number): EffectParam => ({ key: "speed", label: { uz: "Tezligi", en: "Speed" }, min: 1, max: 10, step: 1, default: value });
 
+const transitionLength: EffectParam = { key: "duration", label: { uz: "Davomiyligi (s)", en: "Duration (s)" }, min: 0.2, max: 1.5, step: 0.1, default: 0.6 };
+const curveStrength: EffectParam = { key: "intensity", label: { uz: "Egri chiziq keskinligi (%)", en: "Curve strength (%)" }, min: 20, max: 200, step: 10, default: 100 };
+
 function def(id: number, name: string, category: EffectCategory, uz: string, en: string, engine: RenderEngine, status: EffectStatus, params: EffectParam[] = []): EffectDef {
   return { id, name, category, description: { uz, en }, engine, status, params, formats: ["video"] };
 }
 
 export const EFFECTS: readonly EffectDef[] = [
   // 01 — Tezlik
-  def(1, "Speed Ramp", "velocity", "Tezlik silliq oshib-kamayadi", "Speed smoothly ramps up and down", "timeline", "planned"),
-  def(2, "Slow Motion", "velocity", "Sekinlashtirilgan harakat", "Slowed-down motion", "timeline", "planned"),
-  def(3, "Fast Motion", "velocity", "Tezlashtirilgan harakat", "Sped-up motion", "timeline", "planned"),
-  def(4, "Smooth Speed Transition", "velocity", "Tezliklar orasida silliq o'tish", "Smooth change between speeds", "timeline", "planned"),
+  // Tezlik klipning o'ziga yoziladi (effektlar zanjiriga emas): klip uzunligi, ijro va eksport shunga qarab o'zgaradi
+  def(1, "Speed Ramp", "velocity", "Oddiy → keskin tezlashish → sekin harakat → oddiy", "Normal → sharp speed-up → slow motion → normal", "timeline", "ready", [curveStrength]),
+  def(2, "Slow Motion", "velocity", "Butun klip sekinlashadi (klip uzayadi)", "The whole clip slows down (gets longer)", "timeline", "ready", [
+    { key: "speed", label: { uz: "Tezlik (x)", en: "Speed (x)" }, min: 0.1, max: 0.9, step: 0.05, default: 0.4 },
+  ]),
+  def(3, "Fast Motion", "velocity", "Butun klip tezlashadi (klip qisqaradi)", "The whole clip speeds up (gets shorter)", "timeline", "ready", [
+    { key: "speed", label: { uz: "Tezlik (x)", en: "Speed (x)" }, min: 1.25, max: 10, step: 0.25, default: 3 },
+  ]),
+  def(4, "Smooth Speed Transition", "velocity", "Oddiy tezlikdan tez tezlikka silliq o'tish", "Smooth change from normal to fast", "timeline", "ready", [curveStrength]),
 
   // 02 — Vizual
   def(101, "Glitch", "visual", "Raqamli buzilish: kadr bo'laklari siljiydi, ranglar ajraladi", "Digital breakup: slices shift, colors split", "webgl+ffmpeg", "ready", [intensity(60), speed(4)]),
@@ -67,11 +75,12 @@ export const EFFECTS: readonly EffectDef[] = [
   def(106, "Film Grain", "visual", "Kino plyonkasidagi donadorlik", "Film-like grain", "webgl+ffmpeg", "ready", [intensity(40)]),
 
   // 03 — O'tishlar
-  def(201, "Zoom Transition", "transition", "Kattalashib keyingi sahnaga o'tadi", "Zooms into the next shot", "ffmpeg-xfade", "planned"),
-  def(202, "Flash", "transition", "Oq chaqnash bilan o'tish", "White flash cut", "ffmpeg-xfade", "planned"),
-  def(203, "Spin", "transition", "Aylanib o'tish", "Spinning transition", "ffmpeg-xfade", "planned"),
-  def(204, "Swipe", "transition", "Surilib o'tish", "Swipe to the next shot", "ffmpeg-xfade", "planned"),
-  def(205, "Light Leak", "transition", "Yorug'lik dog'i bilan o'tish", "Light leak transition", "ffmpeg-xfade", "planned"),
+  // O'tish klip oxiriga yoziladi: birinchi klip "chiqib ketadi", keyingisi "kirib keladi" (timeline uzunligi o'zgarmaydi)
+  def(201, "Zoom Transition", "transition", "Kattalashib keyingi sahnaga o'tadi", "Zooms into the next shot", "transition", "ready", [transitionLength]),
+  def(202, "Flash", "transition", "Oq chaqnash bilan o'tish", "White flash cut", "transition", "ready", [transitionLength]),
+  def(203, "Spin", "transition", "Aylanib o'tish", "Spinning transition", "transition", "ready", [transitionLength]),
+  def(204, "Swipe", "transition", "Surilib o'tish: chapga ketadi, o'ngdan keladi", "Swipe: out to the left, in from the right", "transition", "ready", [transitionLength]),
+  def(205, "Light Leak", "transition", "Iliq yorug'lik dog'i bilan o'tish", "Warm light leak transition", "transition", "ready", [transitionLength]),
 
   // 04 — Rang
   def(301, "Cinematic", "color", "Kino uslubidagi rang: kontrast, sovuq soyalar, iliq yorug'lik, qorong'i chekkalar", "Film grade: contrast, cool shadows, warm highlights, vignette", "webgl+ffmpeg", "ready", [
@@ -79,11 +88,11 @@ export const EFFECTS: readonly EffectDef[] = [
     { key: "vignette", label: { uz: "Chekka qorong'iligi", en: "Vignette" }, min: 0, max: 100, step: 1, default: 50 },
   ]),
   def(302, "Teal & Orange", "color", "Soyalar moviy, teri va yorug'lik to'q sariq", "Teal shadows, orange skin and highlights", "webgl+ffmpeg", "ready", [intensity(60)]),
-  def(303, "Vintage", "color", "Eski surat ranglari", "Faded vintage colors", "webgl+ffmpeg", "planned"),
+  def(303, "Vintage", "color", "Eski surat: so'ngan ranglar, xira qora, iliq tus, qorong'i chekkalar", "Old photo: faded colors, lifted blacks, warm tint, vignette", "webgl+ffmpeg", "ready", [intensity(70)]),
   def(304, "Black & White", "color", "Oq-qora tasvir", "Black and white", "webgl+ffmpeg", "ready", [
     { key: "contrast", label: { uz: "Kontrast", en: "Contrast" }, min: 0, max: 100, step: 1, default: 55 },
   ]),
-  def(305, "HDR Style", "color", "Yorqin, aniq, to'yingan ranglar", "Punchy, detailed HDR-like look", "webgl+ffmpeg", "planned"),
+  def(305, "HDR Style", "color", "Aniq detallar, kuchli kontrast, to'yingan ranglar", "Crisp detail, strong contrast, rich colors", "webgl+ffmpeg", "ready", [intensity(60)]),
 
   // 05 — Matn
   def(401, "Kinetic Typography", "text", "So'zlar harakat bilan chiqadi", "Words animate in with motion", "css+ass", "planned"),

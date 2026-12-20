@@ -150,9 +150,71 @@ export const SHADERS: Record<number, string> = {
   vec3 c = balance(tex(v_uv), vec3(-0.2 * k, 0.0, 0.2 * k), vec3(0.2 * k, 0.05 * k, -0.2 * k));
   gl_FragColor = vec4(eqf(c, 1.0, 1.0 + 0.2 * k, 0.0), 1.0);`),
 
+  // 303 Vintage: so'ngan ranglar, ko'tarilgan qora (xira), iliq soyalar va yorug'lik, qorong'i chekkalar
+  303: body(`
+  float k = u_a / 100.0;
+  vec3 c = eqf(tex(v_uv), 1.0 - 0.2 * k, 1.0 - 0.45 * k, 0.03 * k);
+  c = balance(c, vec3(0.06 * k, 0.03 * k, -0.05 * k), vec3(0.08 * k, 0.03 * k, -0.1 * k));
+  vec2 d = (v_uv - 0.5) * u_res;
+  float r = length(d) / length(u_res * 0.5);
+  float vig = pow(cos(min(1.5707, 0.6 * k * r)), 4.0);
+  gl_FragColor = vec4(c * vig, 1.0);`),
+
+  // 305 HDR: mayda detallar kuchayadi (unsharp, faqat yorug'lik kanali), kontrast va to'yinganlik oshadi
+  305: body(`
+  float k = u_a / 100.0;
+  vec3 c = tex(v_uv);
+  vec2 px = 1.0 / u_res;
+  float blur = 0.0;
+  for (int i = -2; i <= 2; i++) {
+    for (int j = -2; j <= 2; j++) blur += luma(tex(v_uv + vec2(float(i), float(j)) * px));
+  }
+  blur /= 25.0;
+  c += vec3((luma(c) - blur) * 1.2 * k);
+  gl_FragColor = vec4(eqf(clamp(c, 0.0, 1.0), 1.0 + 0.12 * k, 1.0 + 0.35 * k, 0.0), 1.0);`),
+
   // 304 Black & White: kontrast 50 = o'zgarmas
   304: body(`
   float c = 0.5 + u_a / 100.0;
   float l = (luma(tex(v_uv)) - 0.5) * c + 0.5;
   gl_FragColor = vec4(vec3(l), 1.0);`),
+};
+
+/*
+ * O'tish shaderlari: u_a — o'tish kuchi S (0..1, transitions.ts dagi transitionStrength), u_b — yo'nalish (1 chiqish, -1 kirish).
+ * FFmpeg versiyasi: server/transitionsFfmpeg.ts (bir xil formulalar).
+ */
+export const TRANSITION_SHADERS: Record<number, string> = {
+  // 201 Zoom: markazga kattalashish (1x → 1.6x)
+  201: body(`
+  float z = 1.0 + 0.6 * u_a;
+  vec2 uv = (v_uv - 0.5) / z + 0.5;
+  gl_FragColor = vec4(tex(uv), 1.0);`),
+
+  // 202 Flash: oq chaqnash — tasvir S ulushda oq rangga aralashadi
+  202: body(`
+  gl_FragColor = vec4(mix(tex(v_uv), vec3(1.0), u_a), 1.0);`),
+
+  // 203 Spin: markaz atrofida 90° gacha aylanish (chiqishda soat yo'nalishida, kirishda teskari), chekkalar qora
+  203: body(`
+  float a = -u_b * u_a * 1.5707963;
+  vec2 p = (v_uv - 0.5) * u_res;
+  float cs = cos(a);
+  float sn = sin(a);
+  vec2 q = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) / u_res + 0.5;
+  float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
+  gl_FragColor = vec4(tex(q) * inside, 1.0);`),
+
+  // 204 Swipe: chiqishda tasvir chapga ketadi, kirishda o'ngdan keladi; bo'sh joy qora
+  204: body(`
+  float x = v_uv.x + u_b * u_a;
+  float inside = step(0.0, x) * step(x, 1.0);
+  gl_FragColor = vec4(tex(vec2(x, v_uv.y)) * inside, 1.0);`),
+
+  // 205 Light Leak: iliq rangli dog' chapdan o'ngga suzadi va tasvir ustiga yarim shaffof qo'yiladi
+  205: body(`
+  float cx = 0.3 + 0.4 * u_a;
+  float d = v_uv.x - cx;
+  float alpha = min(1.0, u_a * (exp(-(d * d) / 0.06) + 0.15));
+  gl_FragColor = vec4(mix(tex(v_uv), vec3(1.0, 140.0 / 255.0, 51.0 / 255.0), alpha), 1.0);`),
 };

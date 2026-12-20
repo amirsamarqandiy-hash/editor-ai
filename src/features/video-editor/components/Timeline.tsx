@@ -4,6 +4,8 @@ import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/playbackStore";
 import { clamp, clipDuration, formatTime, layoutTrack, rulerStep } from "../timeline/timelineMath";
 import type { TimelineAction } from "../timeline/timelineReducer";
+import { meanSpeed } from "../effects/velocity/speedMath.ts";
+import { formatEffectId, getEffect } from "../effects/catalog";
 import { AUDIO_TRACKS, MIN_CLIP_DURATION, TRACKS, type AudioTrack, type Clip, type MediaItem, type SubtitleCue, type TimelineTracks, type Track } from "../types";
 
 const MEDIA_DRAG_TYPE = "application/x-editora-media";
@@ -36,6 +38,8 @@ type TrimDrag = {
   origIn: number;
   origOut: number;
   max: number;
+  /** Timeline soniyasini manba soniyasiga aylantirish (tezlik effekti bo'lsa ≠ 1). */
+  rate: number;
   /** Sudrash paytidagi joriy qiymatlar. */
   inPoint: number;
   outPoint: number;
@@ -151,14 +155,14 @@ export function Timeline({
     const media = mediaById.get(clip.mediaId);
     if (!media) return;
     capturePointer(event);
-    trimDrag.current = { clipId: clip.id, edge, startX: event.clientX, origIn: clip.inPoint, origOut: clip.outPoint, max: media.duration, inPoint: clip.inPoint, outPoint: clip.outPoint };
+    trimDrag.current = { clipId: clip.id, edge, startX: event.clientX, origIn: clip.inPoint, origOut: clip.outPoint, max: media.duration, rate: meanSpeed(clip.speed), inPoint: clip.inPoint, outPoint: clip.outPoint };
     setTrim({ clipId: clip.id, inPoint: clip.inPoint, outPoint: clip.outPoint });
     onSelectClip(clip.id);
   }
   function onTrimMove(event: ReactPointerEvent<HTMLSpanElement>) {
     const drag = trimDrag.current;
     if (!drag) return;
-    const delta = (event.clientX - drag.startX) / zoom;
+    const delta = ((event.clientX - drag.startX) / zoom) * drag.rate;
     if (drag.edge === "in") {
       drag.inPoint = clamp(drag.origIn + delta, 0, drag.origOut - MIN_CLIP_DURATION);
     } else {
@@ -209,7 +213,7 @@ export function Timeline({
               <span>{t(track === "video" ? "timeline.dropVideo" : "timeline.dropAudio")}</span>
             </div>
           )}
-          {placed.map(({ clip, start }) => {
+          {placed.map(({ clip, start, index }) => {
             const media = mediaById.get(clip.mediaId);
             const duration = clipDuration(clip);
             const clipWidth = Math.max(duration * zoom, 6);
@@ -254,6 +258,11 @@ export function Timeline({
                   aria-hidden="true"
                 />
                 <span className="ve-tl-clip__body">
+                  {clip.speed && (
+                    <span className="ve-tl-clip__speed" title={getEffect(clip.speed.id)?.name}>
+                      ⏱ {formatEffectId(clip.speed.id)}
+                    </span>
+                  )}
                   <span className="ve-tl-clip__name">{media?.name}</span>
                   <span className="ve-tl-clip__dur">{formatTime(duration)}</span>
                 </span>
@@ -272,6 +281,11 @@ export function Timeline({
                   >
                     <Icon name="trash" size={14} />
                   </button>
+                )}
+                {track === "video" && clip.transition && index < placed.length - 1 && (
+                  <span className="ve-tl-clip__transition" title={getEffect(clip.transition.id)?.name}>
+                    ⇄ {formatEffectId(clip.transition.id)}
+                  </span>
                 )}
                 <span
                   className="ve-tl-clip__handle ve-tl-clip__handle--out"

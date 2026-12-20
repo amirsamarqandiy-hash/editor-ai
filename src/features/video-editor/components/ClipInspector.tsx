@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Button, EmptyState, IconButton } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { usePlaybackTime, type PlaybackStore } from "../timeline/playbackStore";
-import { clipDuration, formatTime, layoutTrack } from "../timeline/timelineMath";
+import { clipDuration, formatTime, layoutTrack, sourceTimeAt } from "../timeline/timelineMath";
 import { findClip, type TimelineAction } from "../timeline/timelineReducer";
+import { formatEffectId, getEffect } from "../effects/catalog";
+import { SpeedCurve } from "../effects/velocity/SpeedCurve";
 import { MIN_CLIP_DURATION, type MediaItem, type TimelineTracks } from "../types";
 
 type ClipInspectorProps = {
@@ -37,7 +39,7 @@ export function ClipInspector({ tracks, selectedClipId, mediaById, store, dispat
   const maxDuration = media?.duration ?? clip.outPoint;
   const placed = layoutTrack(tracks[track])[index];
   const duration = clipDuration(clip);
-  const localAtPlayhead = clip.inPoint + (time - placed.start);
+  const localAtPlayhead = sourceTimeAt(clip, time - placed.start);
   const canSplit = time > placed.start + MIN_CLIP_DURATION && time < placed.end - MIN_CLIP_DURATION;
   const count = tracks[track].length;
 
@@ -87,6 +89,41 @@ export function ClipInspector({ tracks, selectedClipId, mediaById, store, dispat
         />
       </div>
       <p className="ve-muted">{t("inspector.sourceLength", { d: formatTime(maxDuration) })}</p>
+
+      {track === "video" && (
+        <div className="ve-inspector__speed">
+          <div className="ve-inspector__speed-head">
+            <span>{t("inspector.speed")}</span>
+            <strong>{clip.speed ? `${formatEffectId(clip.speed.id)} · ${getEffect(clip.speed.id)?.name ?? ""}` : t("inspector.speedNone")}</strong>
+          </div>
+          {clip.speed ? (
+            <>
+              <SpeedCurve effectId={clip.speed.id} points={clip.speed.points} size={[300, 70]} className="ve-inspector__speed-curve" />
+              <Button size="sm" variant="ghost" icon="undo" onClick={() => dispatch({ type: "speed", clipIds: [clip.id], speed: null })}>
+                {t("inspector.speedRemove")}
+              </Button>
+            </>
+          ) : (
+            <p className="ve-muted">{t("inspector.speedHint")}</p>
+          )}
+        </div>
+      )}
+
+      {track === "video" && index < count - 1 && (
+        <div className="ve-inspector__speed">
+          <div className="ve-inspector__speed-head">
+            <span>{t("inspector.transition")}</span>
+            <strong>{clip.transition ? `${formatEffectId(clip.transition.id)} · ${getEffect(clip.transition.id)?.name ?? ""} · ${clip.transition.duration.toFixed(1)} s` : t("inspector.transitionNone")}</strong>
+          </div>
+          {clip.transition ? (
+            <Button size="sm" variant="ghost" icon="trash" onClick={() => dispatch({ type: "transition", clipIds: [clip.id], transition: null })}>
+              {t("inspector.transitionRemove")}
+            </Button>
+          ) : (
+            <p className="ve-muted">{t("inspector.transitionHint")}</p>
+          )}
+        </div>
+      )}
 
       <VolumeField key={`vol-${clip.id}-${clip.volume}`} value={clip.volume} label={t("inspector.volume")} onCommit={(volume) => dispatch({ type: "volume", clipId: clip.id, volume })} />
 

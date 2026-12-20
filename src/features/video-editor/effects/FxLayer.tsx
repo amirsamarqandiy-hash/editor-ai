@@ -1,12 +1,17 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { ChainItem } from "./catalog";
 import { FxRenderer } from "./webgl/renderer";
+import type { TransitionPart } from "./transitions/transitions";
+
+const NO_PARTS: readonly TransitionPart[] = [];
 
 type Props = {
   video: RefObject<HTMLVideoElement | null>;
   chain: readonly ChainItem[];
   /** Klip boshidan soniya (eksportdagi FFmpeg `t` bilan bir xil). */
   localTime: number;
+  /** Shu klipdagi o'tish oynalari. */
+  parts?: readonly TransitionPart[];
   onUnavailable?: () => void;
 };
 
@@ -18,12 +23,12 @@ const FRAME_MS = 1000 / 30;
  * Video ustidagi WebGL qatlami: effektlar zanjiri bo'lsa, video kadrini shaderlardan o'tkazib chizadi.
  * Butun videoni qayta render qilmaydi — faqat ekrandagi kadr.
  */
-export function FxLayer({ video, chain, localTime, onUnavailable }: Props) {
+export function FxLayer({ video, chain, localTime, parts = NO_PARTS, onUnavailable }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ chain, localTime });
+  const latest = useRef({ chain, localTime, parts });
   useEffect(() => {
-    latest.current = { chain, localTime };
-  }, [chain, localTime]);
+    latest.current = { chain, localTime, parts };
+  }, [chain, localTime, parts]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -52,7 +57,7 @@ export function FxLayer({ video, chain, localTime, onUnavailable }: Props) {
         canvas.height = height;
       }
       try {
-        renderer.render(el, el.videoWidth, el.videoHeight, latest.current.chain, latest.current.localTime);
+        renderer.render(el, el.videoWidth, el.videoHeight, latest.current.chain, latest.current.localTime, latest.current.parts);
       } catch (error) {
         console.error("[effects]", error);
         cancelAnimationFrame(frame);

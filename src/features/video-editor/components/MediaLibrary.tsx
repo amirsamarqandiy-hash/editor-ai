@@ -1,7 +1,7 @@
 import { Badge, Button, EmptyState, Icon, IconButton, Spinner, cx } from "../../../design-system";
 import { useI18n } from "../../../i18n/i18n-context";
 import { formatBytes } from "../media/validateFile";
-import { formatTime } from "../timeline/timelineMath";
+import { clipDuration, formatTime } from "../timeline/timelineMath";
 import { AUDIO_TRACKS, type AudioTrack, type MediaItem, type TimelineTracks } from "../types";
 
 type MediaLibraryProps = {
@@ -135,7 +135,7 @@ export function MediaLibrary({ media, selectedId, onSelect, onAddToTimeline, onR
                   <span className="ve-ellipsis" title={name}>
                     {name}
                   </span>
-                  <span className="ve-muted">{formatTime(clip.outPoint - clip.inPoint, false)}</span>
+                  <span className="ve-muted">{formatTime(clipDuration(clip), false)}</span>
                   <IconButton icon="trash" size="sm" label={t("timeline.removeAudio", { name })} onClick={() => onRemoveClip(clip.id)} />
                 </div>
               );

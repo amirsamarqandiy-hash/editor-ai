@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import type { ChainItem } from "../catalog";
-import { drawScene, previewEngine } from "./previewEngine";
+import { demoParts, drawScene, previewEngine } from "./previewEngine";
 
 type Props = {
   chain: readonly ChainItem[];
+  /** O'tish namunasi: shu o'tish sikl o'rtasida ko'rsatiladi. */
+  transition?: { id: number; duration: number };
   width: number;
   height: number;
   /** false — harakatsiz kadr (masalan, hali tayyor bo'lmagan effekt). */
@@ -12,12 +14,14 @@ type Props = {
 };
 
 /** Effektning animatsion namunasi: ko'rinib turganda umumiy dvigatelga ulanadi, ko'rinmasa — to'xtaydi. */
-export function EffectPreview({ chain, width, height, animate = true, className }: Props) {
+export function EffectPreview({ chain, transition, width, height, animate = true, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chainRef = useRef(chain);
+  const partsRef = useRef(transition ? demoParts(transition.id, transition.duration) : []);
   useEffect(() => {
     chainRef.current = chain;
-  }, [chain]);
+    partsRef.current = transition ? demoParts(transition.id, transition.duration) : [];
+  }, [chain, transition]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -33,7 +37,7 @@ export function EffectPreview({ chain, width, height, animate = true, className 
     }
     let unregister: (() => void) | null = null;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !unregister) unregister = previewEngine().register(canvas, () => chainRef.current);
+      if (entry.isIntersecting && !unregister) unregister = previewEngine().register(canvas, () => chainRef.current, () => partsRef.current);
       if (!entry.isIntersecting && unregister) {
         unregister();
         unregister = null;

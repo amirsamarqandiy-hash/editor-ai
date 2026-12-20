@@ -1,3 +1,5 @@
+import type { TransitionSetting } from "./effects/transitions/transitions.ts";
+import type { SpeedSetting } from "./effects/velocity/speedMath.ts";
 import type { TranslationKey } from "../../i18n/uz";
 
 /* Video Editor'ning asosiy ma'lumot turlari. */
@@ -41,6 +43,10 @@ export type Clip = {
   outPoint: number;
   /** 0 dan 1 gacha. */
   volume: number;
+  /** Tezlik effekti (001–004), faqat video yo'lagida. Yo'q bo'lsa — oddiy tezlik. */
+  speed?: SpeedSetting;
+  /** Shu klip OXIRIDAGI o'tish (keyingi klipga), faqat video yo'lagida. */
+  transition?: TransitionSetting;
 };
 
 export type TimelineTracks = Record<Track, Clip[]>;

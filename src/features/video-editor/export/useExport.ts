@@ -98,7 +98,7 @@ export function useExport() {
         const clips = (list: TimelineTracks["video"]) =>
           list.map((clip) => ({ file: ids.indexOf(clip.mediaId), in: clip.inPoint, out: clip.outPoint, volume: clip.volume }));
         // Effektlar faqat video kliplarga: butun videoga qo'llanganlar + shu klipnikilar, ro'yxat tartibida
-        const videoClips = tracks.video.map((clip, index) => ({ ...clips([clip])[0], effects: chainFor(effects, tracks.video[index].id) }));
+        const videoClips = tracks.video.map((clip) => ({ ...clips([clip])[0], effects: chainFor(effects, clip.id), speed: clip.speed ?? null, transition: clip.transition ?? null }));
         await request(`/jobs/${id}/start`, {
           method: "POST",
           headers: json,

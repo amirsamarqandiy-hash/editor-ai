@@ -641,6 +641,19 @@ export const uz = {
   "fx.remove": "{name} effektini o'chirish",
   "fx.soonShort": "Tez orada",
   "timeline.playhead": "O'ynatish chizig'ini sudrang",
+  "fx.applyAllClips": "Barcha kliplarga",
+  "fx.speedHint": "Tezlik klip uzunligini o'zgartiradi: sekinlashtirsa klip uzayadi, tezlashtirsa qisqaradi. Ovoz ham tezlikka moslashadi.",
+  "inspector.speed": "Tezlik",
+  "inspector.speedNone": "Oddiy (1x)",
+  "inspector.speedRemove": "Oddiy tezlikka qaytarish",
+  "inspector.speedHint": "Tezlik effektini Effektlar → 01 Tezlik effektlari bo'limidan qo'llang.",
+  "fx.applyAfterClip": "Tanlangan klipdan keyin",
+  "fx.applyAllCuts": "Barcha tutashgan joylarga",
+  "fx.transitionHint": "O'tish ikki klip tutashgan joyda bo'ladi: birinchisi chiqib ketadi, keyingisi kirib keladi. Video uzunligi o'zgarmaydi.",
+  "inspector.transition": "Keyingi klipga o'tish",
+  "inspector.transitionNone": "Yo'q (to'g'ridan-to'g'ri kesish)",
+  "inspector.transitionRemove": "O'tishni olib tashlash",
+  "inspector.transitionHint": "O'tishni Effektlar → 03 O'tishlar bo'limidan qo'shing.",
 } as const;
 
 export type TranslationKey = keyof typeof uz;

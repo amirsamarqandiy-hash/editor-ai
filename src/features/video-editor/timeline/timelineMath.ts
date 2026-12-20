@@ -1,11 +1,24 @@
 import type { Clip, TimelineTracks } from "../types";
+import { outputLength, sourceOffset } from "../effects/velocity/speedMath.ts";
+import { transitionParts, type TransitionPart } from "../effects/transitions/transitions.ts";
 
 /* Timeline hisob-kitoblari: kliplarning joyi, umumiy davomiylik, vaqtni formatlash. */
 
 export type PlacedClip = { clip: Clip; index: number; start: number; end: number };
 
+/** Klipning timeline'dagi uzunligi (tezlik effekti bo'lsa, unga qarab cho'ziladi yoki qisqaradi). */
 export function clipDuration(clip: Clip): number {
-  return Math.max(0, clip.outPoint - clip.inPoint);
+  return Math.max(0, outputLength(clip.outPoint - clip.inPoint, clip.speed));
+}
+
+/** Klip boshidan `local` soniya o'tgan joyga manba videodagi qaysi vaqt to'g'ri keladi. */
+export function sourceTimeAt(clip: Clip, local: number): number {
+  return clip.inPoint + sourceOffset(clip.speed, local, clipDuration(clip));
+}
+
+/** Video yo'lagidagi `index`-klipning o'tish oynalari (klip boshidan soniya). */
+export function clipTransitionParts(clips: readonly Clip[], index: number): TransitionPart[] {
+  return transitionParts(clips.map(clipDuration), clips.map((clip) => clip.transition), index);
 }
 
 /** Kliplar ketma-ket joylashadi: har biri oldingisi tugagan joydan boshlanadi. */

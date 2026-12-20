@@ -1732,3 +1732,67 @@
   color: var(--text-2);
   font-size: var(--fs-xs);
 }
+
+/* Tezlik effekti qo'llangan klip belgisi */
+.ve-tl-clip__speed {
+  align-self: flex-start;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.ve-inspector__speed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+
+.ve-inspector__speed-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-inspector__speed-head strong {
+  color: var(--text-1);
+}
+
+.ve-inspector__speed-curve {
+  display: block;
+  width: 100%;
+  height: 70px;
+  border-radius: 6px;
+}
+
+/* O'tish belgisi: klipning o'ng chetida, keyingi klip bilan tutashgan joyda */
+.ve-tl-clip__transition {
+  position: absolute;
+  top: 50%;
+  right: -12px;
+  z-index: 2;
+  padding: 0 4px;
+  border: 1px solid #fff;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

@@ -1,5 +1,6 @@
 import { getEffect, type ChainItem } from "../catalog";
-import { FIT, SHADERS, VERTEX } from "./shaders";
+import { FIT, SHADERS, TRANSITION_SHADERS, VERTEX } from "./shaders";
+import { transitionStrength, type TransitionPart } from "../transitions/transitions";
 
 /*
  * Bitta WebGL dvigateli: manba (video yoki namuna sahnasi) → kadrga sig'dirish → effektlar zanjiri → ekran.
@@ -103,7 +104,7 @@ export class FxRenderer {
    * Bitta kadrni chizadi. time — klip boshidan soniya (eksportdagi FFmpeg `t` bilan bir xil).
    * Tayyor bo'lmagan (planned) yoki noma'lum effektlar o'tkazib yuboriladi.
    */
-  render(source: TexImageSource, sourceWidth: number, sourceHeight: number, chain: readonly ChainItem[], time: number) {
+  render(source: TexImageSource, sourceWidth: number, sourceHeight: number, chain: readonly ChainItem[], time: number, parts: readonly TransitionPart[] = []) {
     const gl = this.gl;
     const width = this.canvas.width;
     const height = this.canvas.height;
@@ -115,23 +116,32 @@ export class FxRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 
-    const steps = chain.filter((item) => SHADERS[item.id] && getEffect(item.id)?.status === "ready");
+    const effectSteps = chain
+      .filter((item) => SHADERS[item.id] && getEffect(item.id)?.status === "ready")
+      .map((item) => {
+        const [a, b] = getEffect(item.id)!.params.map((param) => item.params[param.key] ?? param.default);
+        return { key: String(item.id), code: SHADERS[item.id], a: a ?? 0, b: b ?? 0 };
+      });
+    // O'tishlar effektlardan keyin; faqat o'z oynasida (kuch > 0) chiziladi
+    const transitionSteps = parts
+      .map((part) => ({ part, strength: transitionStrength(part, time) }))
+      .filter(({ part, strength }) => strength > 0.001 && TRANSITION_SHADERS[part.id])
+      .map(({ part, strength }) => ({ key: `t${part.id}`, code: TRANSITION_SHADERS[part.id], a: strength, b: part.dir }));
+    const steps = [...effectSteps, ...transitionSteps];
     const canvasAspect = width / height;
     const sourceAspect = sourceWidth / sourceHeight;
     const scale = canvasAspect > sourceAspect ? [sourceAspect / canvasAspect, 1] : [1, canvasAspect / sourceAspect];
 
     const fit = this.compile("fit", FIT);
     this.draw(fit, this.source, steps.length ? this.targets[0].fbo : null, (p) => gl.uniform2f(p.uniforms.u_scale, scale[0], scale[1]));
-    steps.forEach((item, index) => {
-      const effect = getEffect(item.id)!;
-      const program = this.compile(String(item.id), SHADERS[item.id]);
+    steps.forEach((step, index) => {
+      const program = this.compile(step.key, step.code);
       const input = this.targets[index % 2].texture;
       const output = index === steps.length - 1 ? null : this.targets[(index + 1) % 2].fbo;
-      const [a, b] = effect.params.map((param) => item.params[param.key] ?? param.default);
       this.draw(program, input, output, (p) => {
         gl.uniform1f(p.uniforms.u_time, time);
-        gl.uniform1f(p.uniforms.u_a, a ?? 0);
-        gl.uniform1f(p.uniforms.u_b, b ?? 0);
+        gl.uniform1f(p.uniforms.u_a, step.a);
+        gl.uniform1f(p.uniforms.u_b, step.b);
       });
     });
   }

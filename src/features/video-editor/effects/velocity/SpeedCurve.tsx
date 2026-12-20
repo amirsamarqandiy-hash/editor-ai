@@ -1,10 +1,14 @@
 import { useId } from "react";
-import { curvePath, speedToY, SPEED_CURVES } from "./curves";
+import { curvePath, speedToY, SPEED_CURVES, type CurvePoint } from "./curves";
 
 type Props = {
   effectId: number;
+  /** Sozlangan egri chiziq (berilmasa — effektning asl ko'rinishi). */
+  points?: readonly CurvePoint[];
   /** true — katta grafik: o'q yozuvlari (10x, 1x, 0.1x) bilan. */
   detailed?: boolean;
+  /** Chizma o'lchami (eni, bo'yi) — keng panel uchun, nuqtalar cho'zilmasligi uchun. */
+  size?: readonly [number, number];
   className?: string;
 };
 
@@ -14,11 +18,11 @@ const LOOP = "3s";
  * Tezlik egri chizig'i: gorizontal — klip vaqti, vertikal — tezlik (logarifmik).
  * O'ynatish chizig'i 3 soniyada chapdan o'ngga yuradi (animatsion namuna).
  */
-export function SpeedCurve({ effectId, detailed = false, className }: Props) {
+export function SpeedCurve({ effectId, points: custom, detailed = false, size, className }: Props) {
   const gradient = useId();
-  const points = SPEED_CURVES[effectId] ?? [];
-  const w = detailed ? 480 : 100;
-  const h = detailed ? 270 : 100;
+  const points = custom ?? SPEED_CURVES[effectId] ?? [];
+  const w = size?.[0] ?? (detailed ? 480 : 100);
+  const h = size?.[1] ?? (detailed ? 270 : 100);
   const pad = detailed ? 28 : 12;
   const y = (speed: number) => pad + speedToY(speed) * (h - pad * 2);
   const x = (t: number) => pad + t * (w - pad * 2);

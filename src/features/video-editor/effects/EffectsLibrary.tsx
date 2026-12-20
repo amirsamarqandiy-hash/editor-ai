@@ -4,12 +4,15 @@ import { useI18n } from "../../../i18n/i18n-context";
 import { CATEGORIES, EFFECTS, defaultParams, showcaseParams, formatEffectId, getEffect, type ChainItem, type EffectCategory, type EffectDef } from "./catalog";
 import { EffectPreview } from "./preview/EffectPreview";
 import { SpeedCurve } from "./velocity/SpeedCurve";
+import { buildSpeed } from "./velocity/speedMath.ts";
 import type { EffectScope } from "./types";
 
 type Props = {
   /** Tanlangan klip (bor bo'lsa, effektni faqat shu klipga qo'llash mumkin). */
   selectedClipId: string | null;
   selectedClipLabel?: string;
+  /** Tanlangan klip oxirgisi bo'lsa, undan keyin o'tish qo'yib bo'lmaydi. */
+  selectedClipIsLast?: boolean;
   hasTimeline: boolean;
   trial: ChainItem | null;
   onTrial: (item: ChainItem | null) => void;
@@ -17,11 +20,12 @@ type Props = {
 };
 
 /** Kartochka namunasi kvadrat (CapCut uslubida mayda plitka); ekranda ~76 px, aniq ko'rinishi uchun 2x chiziladi. */
+const NO_CHAIN: readonly ChainItem[] = [];
 const CARD = { width: 152, height: 152 };
 const BIG = { width: 480, height: 270 };
 
 /** Effektlar kutubxonasi: kategoriyalar, qidiruv (nom yoki ID bo'yicha), animatsion kartochkalar. */
-export function EffectsLibrary({ selectedClipId, selectedClipLabel, hasTimeline, trial, onTrial, onApply }: Props) {
+export function EffectsLibrary({ selectedClipId, selectedClipLabel, selectedClipIsLast = false, hasTimeline, trial, onTrial, onApply }: Props) {
   const { t, language } = useI18n();
   const [category, setCategory] = useState<EffectCategory | "all">("all");
   const [query, setQuery] = useState("");
@@ -72,7 +76,10 @@ export function EffectsLibrary({ selectedClipId, selectedClipLabel, hasTimeline,
                     {effect.category === "velocity" ? (
                       <SpeedCurve effectId={effect.id} className="ve-fx__thumb" />
                     ) : (
-                      <EffectPreview chain={[{ id: effect.id, params: showcaseParams(effect) }]} width={CARD.width} height={CARD.height} animate={effect.status === "ready"} className="ve-fx__thumb" />
+                      <EffectPreview
+                        chain={effect.category === "transition" ? NO_CHAIN : [{ id: effect.id, params: showcaseParams(effect) }]}
+                        transition={effect.category === "transition" ? { id: effect.id, duration: 0.8 } : undefined}
+                        width={CARD.width} height={CARD.height} animate={effect.status === "ready"} className="ve-fx__thumb" />
                     )}
                     <span className="ve-fx__id">{formatEffectId(effect.id)}</span>
                     {effect.status !== "ready" && <span className="ve-fx__soon">{t("fx.soonShort")}</span>}
@@ -94,6 +101,7 @@ export function EffectsLibrary({ selectedClipId, selectedClipLabel, hasTimeline,
           hasTimeline={hasTimeline}
           selectedClipId={selectedClipId}
           selectedClipLabel={selectedClipLabel}
+          selectedClipIsLast={selectedClipIsLast}
           onTrial={onTrial}
           onApply={(params, scope) => {
             onApply(open.id, params, scope);
@@ -113,15 +121,18 @@ type DetailProps = {
   hasTimeline: boolean;
   selectedClipId: string | null;
   selectedClipLabel?: string;
+  selectedClipIsLast: boolean;
   onTrial: (item: ChainItem | null) => void;
   onApply: (params: Record<string, number>, scope: EffectScope) => void;
 };
 
 /** Katta namuna: parametrlarni o'zgartirib ko'rish, o'z videosida sinash va qo'llash. */
-function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipId, selectedClipLabel, onTrial, onApply }: DetailProps) {
+function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipId, selectedClipLabel, selectedClipIsLast, onTrial, onApply }: DetailProps) {
   const { t, language } = useI18n();
   const [params, setParams] = useState(() => defaultParams(effect));
   const ready = effect.status === "ready";
+  const velocity = effect.category === "velocity";
+  const transition = effect.category === "transition";
   const chain = useMemo(() => [{ id: effect.id, params }], [effect.id, params]);
 
   function change(key: string, value: number) {
@@ -141,14 +152,16 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       footer={
         ready ? (
           <>
-            <Button variant={trialActive ? "secondary" : "ghost"} icon="play" disabled={!hasTimeline} onClick={() => onTrial(trialActive ? null : { id: effect.id, params })}>
-              {trialActive ? t("fx.trialStop") : t("fx.trial")}
-            </Button>
-            <Button variant="secondary" disabled={!selectedClipId} onClick={() => selectedClipId && onApply(params, { kind: "clip", clipId: selectedClipId })}>
-              {t("fx.applyClip")}
+            {!velocity && !transition && (
+              <Button variant={trialActive ? "secondary" : "ghost"} icon="play" disabled={!hasTimeline} onClick={() => onTrial(trialActive ? null : { id: effect.id, params })}>
+                {trialActive ? t("fx.trialStop") : t("fx.trial")}
+              </Button>
+            )}
+            <Button variant="secondary" disabled={!selectedClipId || (transition && selectedClipIsLast)} onClick={() => selectedClipId && onApply(params, { kind: "clip", clipId: selectedClipId })}>
+              {transition ? t("fx.applyAfterClip") : t("fx.applyClip")}
             </Button>
             <Button variant="primary" icon="check" disabled={!hasTimeline} onClick={() => onApply(params, { kind: "all" })}>
-              {t("fx.applyAll")}
+              {velocity ? t("fx.applyAllClips") : transition ? t("fx.applyAllCuts") : t("fx.applyAll")}
             </Button>
           </>
         ) : (
@@ -157,10 +170,17 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       }
     >
       <div className="ve-fx__detail">
-        {effect.category === "velocity" ? (
-          <SpeedCurve effectId={effect.id} detailed className="ve-fx__big" />
+        {velocity ? (
+          <SpeedCurve effectId={effect.id} points={buildSpeed(effect.id, params)?.points} detailed className="ve-fx__big" />
         ) : (
-          <EffectPreview chain={chain} width={BIG.width} height={BIG.height} animate={ready} className="ve-fx__big" />
+          <EffectPreview
+            chain={transition ? NO_CHAIN : chain}
+            transition={transition ? { id: effect.id, duration: params.duration ?? 0.6 } : undefined}
+            width={BIG.width}
+            height={BIG.height}
+            animate={ready}
+            className="ve-fx__big"
+          />
         )}
         <div className="ve-fx__facts">
           <Badge tone={ready ? "success" : "neutral"}>{ready ? t("fx.ready") : t("fx.soon")}</Badge>
@@ -177,6 +197,8 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
           ))}
         {ready && !hasTimeline && <p className="ve-fx__hint">{t("fx.needTimeline")}</p>}
         {ready && hasTimeline && <p className="ve-fx__hint">{selectedClipId ? t("fx.clipHint", { name: selectedClipLabel ?? "" }) : t("fx.selectClipHint")}</p>}
+        {velocity && <p className="ve-fx__hint">{t("fx.speedHint")}</p>}
+        {transition && <p className="ve-fx__hint">{t("fx.transitionHint")}</p>}
       </div>
     </Modal>
   );
