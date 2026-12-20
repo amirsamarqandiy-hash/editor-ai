@@ -22,6 +22,7 @@ import { outputLength, parseSpeed, type SpeedSetting } from "../src/features/vid
 import { transitionFilter } from "./transitionsFfmpeg.ts";
 import { parseTransition, transitionParts, type TransitionSetting } from "../src/features/video-editor/effects/transitions/transitions.ts";
 import { pipeline } from "node:stream/promises";
+import { karaokeAss, karaokeWords } from "../src/features/video-editor/subtitles/karaoke.ts";
 import { MAX_TEXTS, parseTextItem, textAssEvent, type TextItem } from "../src/features/video-editor/effects/text/textTrack.ts";
 
 const ROOT = join(tmpdir(), "editora-export");
@@ -46,7 +47,7 @@ type Job = {
 };
 
 type ClipSpec = { file: number; in: number; out: number; volume: number; effects: ChainItem[]; speed: SpeedSetting | null; transition: TransitionSetting | null };
-type SubStyle = { preset: "plain" | "pop" | "box" | "glow"; color: string };
+type SubStyle = { preset: "plain" | "pop" | "box" | "glow" | "karaoke"; color: string };
 type CueSpec = { start: number; end: number; text: string; /** Pastki cheti: kadr balandligining ulushi */ y?: number };
 type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[]; subStyle: SubStyle; texts: TextItem[] };
 type Probe = { hasVideo: boolean; hasAudio: boolean };
@@ -126,7 +127,7 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
     return { start, end, text: item.text, y };
   });
   const rawStyle = (typeof data.subtitleStyle === "object" && data.subtitleStyle !== null ? data.subtitleStyle : {}) as Record<string, unknown>;
-  const presets = ["plain", "pop", "box", "glow"] as const;
+  const presets = ["plain", "pop", "box", "glow", "karaoke"] as const;
   const subStyle: SubStyle = {
     preset: presets.find((preset) => preset === rawStyle.preset) ?? "plain",
     color: typeof rawStyle.color === "string" && /^#[0-9a-f]{6}$/i.test(rawStyle.color) ? rawStyle.color : "#ffd60a",
@@ -165,6 +166,8 @@ function styleTags(style: SubStyle, size: number): string {
   const pop = "\\fscx60\\fscy60\\t(0,90,\\fscx112\\fscy112)\\t(90,160,\\fscx100\\fscy100)";
   if (style.preset === "pop") return `\\1c${assColor(style.color)}\\3c&H000000&\\bord${Math.max(3, Math.round(size * 0.1))}${pop}`;
   if (style.preset === "box") return pop;
+  // Karaoke (405): qatorning o'zi faqat qora chegara bilan; so'zlar rangi har so'zning o'z teglarida
+  if (style.preset === "karaoke") return `\\3c&H000000&\\bord${Math.max(3, Math.round(size * 0.1))}`;
   if (style.preset === "glow") return `\\1c&HFFFFFF&\\3c${assColor(style.color)}\\bord${Math.max(3, Math.round(size * 0.12))}\\blur${Math.max(3, Math.round(size * 0.16))}\\fad(120,0)`;
   return "";
 }
@@ -181,7 +184,8 @@ function assDocument(spec: Spec): string {
       const text = cue.text.replace(/[{}\\]/g, "").replace(/\r?\n/g, "\\N");
       // Pastki-o'rta tayanch nuqta (\an2): subtitr rasmning ichida, bir qatorda turadi
       const place = `{\\an2\\pos(${Math.round(spec.width / 2)},${Math.round((cue.y ?? 0.93) * spec.height)})${tags}}`;
-      return `Dialogue: 0,${assTime(cue.start)},${assTime(cue.end)},${styleName},,0,0,0,,${place}${text.replace(/\\N/g, " ")}`;
+      const body = spec.subStyle.preset === "karaoke" ? karaokeAss(karaokeWords(cue.text, cue.start, cue.end), cue.start, spec.subStyle.color) : text.replace(/\\N/g, " ");
+      return `Dialogue: 0,${assTime(cue.start)},${assTime(cue.end)},${styleName},,0,0,0,,${place}${body}`;
     });
   return [
     "[Script Info]",

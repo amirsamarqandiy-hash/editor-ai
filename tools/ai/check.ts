@@ -8,6 +8,7 @@ import { hasStrongEdit, parseIntent } from "../../src/features/video-editor/ai/i
 import { buildEffectPlan, commandFromAction, parseEffectCommand, planIsStale, type EffectCommand } from "../../src/features/video-editor/ai/effectCommands.ts";
 import { timelineReducer, initialHistory } from "../../src/features/video-editor/timeline/timelineReducer.ts";
 import { planEdit } from "../../src/features/video-editor/ai/planner.ts";
+import { KARAOKE_EFFECT, karaokeAss, karaokeState, karaokeWords } from "../../src/features/video-editor/subtitles/karaoke.ts";
 import { newTextItem, parseTextItem, parseTextItems, popScale, textAssEvent, textFrame, typeStep } from "../../src/features/video-editor/effects/text/textTrack.ts";
 import { buildVideoInfo, type RawSample, type VideoInfo } from "../../src/features/video-editor/ai/shots.ts";
 
@@ -237,7 +238,7 @@ const planOf = (text: string, effects: Parameters<typeof buildEffectPlan>[2] = [
   const all = planOf("201 ni hammasiga qo'sh").actions[0];
   check("reja: o'tish hammasiga = oxirgisidan boshqa", all?.type === "transition" && same(all.clipIds, ["a", "b", "c", "d"]));
   check("reja: takror qo'shilmaydi", planOf("302 ni hammasiga qo'sh", [{ id: "x", effectId: 302, scope: { kind: "all" }, params: {}, enabled: true }]).issues[0]?.kind === "duplicate");
-  check("reja: tayyor bo'lmagan effekt", planOf("405 va 101 ni 1-kadrga").issues[0]?.kind === "planned");
+  check("reja: matnsiz matn effekti", planOf("401 va 101 ni 1-kadrga").issues[0]?.kind === "needText");
   check("reja: tezlik klipga yoziladi", planOf("003 ni 2-kadrga 4x").actions[0]?.type === "speed");
 
   // Bitta Undo qadami: reja qo'llanadi, Ctrl+Z hammasini birga qaytaradi
@@ -300,6 +301,23 @@ console.log("\nMatn yo'lagi (401–404):");
   check("AI reja: matn takror qo'shilmaydi", buildEffectPlan(c1!, fxTracks, [], placed).issues[0]?.kind === "duplicate");
   check("AI reja: olib tashlash", buildEffectPlan(parseEffectCommand("401 ni olib tashla")!, fxTracks, [], placed).actions.length === 2);
   check("OpenAI amali: matn o'qiladi", commandFromAction({ type: "effects", op: "add", groups: [{ ids: [404], clips: "all" }], text: "Salom" })?.text === "Salom");
+}
+
+console.log("\nKaraoke subtitr (405):");
+{
+  const words = karaokeWords("Bugun  yangi kolleksiyamiz", 1, 4);
+  check("so'zlar ketma-ket, uzun so'z uzoqroq", words.length === 3 && words[0].start === 1 && Math.abs(words[1].start - words[0].end) < 1e-9 && words[2].end - words[2].start > words[1].end - words[1].start);
+  check("oxirgi so'z qator tugashidan oldin yonadi", words[2].end < 4 && words[2].end > 3.5);
+  const at = karaokeState(words, words[1].start + 0.1);
+  check("hozirgi so'z yonadi va kattalashadi", at[0].on && at[1].on && !at[2].on && at[1].scale > 1 && at[0].scale === 1);
+  check("oxirgi so'z qator oxirigacha katta", karaokeState(words, 3.99)[2].scale === 1.12);
+  const ass = karaokeAss(words, 1, "#ffd60a");
+  check("ASS: har so'z o'z vaqtida rangga kiradi", ass.startsWith("{\\1c&HFFFFFF&") && ass.includes("\\t(0,1,\\1c&H000AD6FF&)") && ass.split("{").length === 4);
+  check("ASS: matndagi boshqaruv belgilari tozalanadi", !karaokeAss(karaokeWords("a{\\b1}b", 0, 1), 0, "#ffffff").includes("{\\b1}"));
+  check("bo'sh qator", karaokeWords("   ", 0, 2).length === 0 && karaokeWords("a", 2, 2).length === 0);
+  const kp = buildEffectPlan(parseEffectCommand("karaoke subtitr qo'sh")!, fxTracks, []);
+  check("AI: «karaoke» = 405, subtitr uslubi", kp.karaoke === true && kp.actions.length === 0 && kp.lines[0]?.effectId === KARAOKE_EFFECT);
+  check("AI: 405 ni olib tashlash", buildEffectPlan(parseEffectCommand("405 ni olib tashla")!, fxTracks, []).karaoke === false);
 }
 
 console.log(`\nNatija: ${passed} o'tdi, ${failed} xato.`);

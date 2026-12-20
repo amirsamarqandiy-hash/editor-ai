@@ -106,7 +106,7 @@ export const EFFECTS: readonly EffectDef[] = [
   def(402, "Typewriter", "text", "Harflar birin-ketin yoziladi", "Letters type out one by one", "css+ass", "ready"),
   def(403, "Pop-up", "text", "Matn sakrab chiqadi", "Text pops up", "css+ass", "ready"),
   def(404, "Fade In/Out", "text", "Matn asta paydo bo'ladi va yo'qoladi", "Text fades in and out", "css+ass", "ready"),
-  def(405, "Animated Subtitles", "text", "Animatsion subtitr (Montaj → Subtitr → Animatsiya uslubi)", "Animated subtitles (Timeline → Subtitles → Style)", "css+ass", "planned"),
+  def(405, "Animated Subtitles", "text", "Karaoke subtitr: gapirilayotgan so'z rang bilan yonadi", "Karaoke subtitles: the spoken word lights up", "css+ass", "ready"),
 ];
 
 const BY_ID = new Map(EFFECTS.map((effect) => [effect.id, effect]));

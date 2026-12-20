@@ -35,6 +35,8 @@ type Options = {
   texts: readonly TextItem[];
   dispatch: Dispatch<TimelineAction>;
   onSubtitles: (on: boolean) => void;
+  /** 405: subtitrlarni karaoke uslubiga o'tkazish (true) yoki oddiy uslubga qaytarish (false). */
+  onKaraoke: (on: boolean) => void;
   /** Timeline o'zgarishidan oldin (masalan, ijroni to'xtatish uchun). */
   onBeforeEdit: () => void;
 };
@@ -73,7 +75,7 @@ function effectsContext(tracks: TimelineTracks, effects: readonly EffectInstance
   return `Video kliplar: ${tracks.video.length} ta. Qo'llangan effektlar: ${applied.join(", ") || "yo'q"}.`;
 }
 
-export function useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onBeforeEdit }: Options) {
+export function useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onKaraoke, onBeforeEdit }: Options) {
   const { t } = useI18n();
   const agent = useAgent("editor");
   const [messages, setMessages] = useState<AiMessage[]>([]);
@@ -305,7 +307,7 @@ export function useAiDirector({ media, tracks, effects, texts, dispatch, onSubti
         const baseEffects = editedTracks ? applied.filter((effect) => effect.scope.kind === "all" || alive.has(effect.scope.clipId)) : applied;
         const plan = buildEffectPlan(fx, base, baseEffects, placed);
         const notes = plan.issues.map(issueText);
-        if (plan.actions.length > 0) {
+        if (plan.actions.length > 0 || plan.karaoke !== undefined) {
           setPending({ plan, lines: plan.lines.map(lineText), notes });
           replies.push(t("ai.fx.ask"));
         } else replies.push([...notes, t("ai.fx.nothing")].join("\n"));
@@ -324,9 +326,10 @@ export function useAiDirector({ media, tracks, effects, texts, dispatch, onSubti
       return;
     }
     onBeforeEdit();
-    dispatch({ type: "batch", actions: pending.plan.actions });
+    if (pending.plan.actions.length > 0) dispatch({ type: "batch", actions: pending.plan.actions });
+    if (pending.plan.karaoke !== undefined) onKaraoke(pending.plan.karaoke);
     say("assistant", t("ai.fx.applied", { n: pending.lines.length }));
-  }, [dispatch, onBeforeEdit, pending, say, t]);
+  }, [dispatch, onBeforeEdit, onKaraoke, pending, say, t]);
 
   const discardPlan = useCallback(() => {
     if (!pending) return;

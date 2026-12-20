@@ -14,6 +14,7 @@ import { buildSpeed } from "../effects/velocity/speedMath.ts";
 import { TRANSITION_DEFAULT } from "../effects/transitions/transitions.ts";
 import { cleanText, isTextAnimation, newTextItem, type TextItem } from "../effects/text/textTrack.ts";
 import { layoutTrack } from "../timeline/timelineMath.ts";
+import { KARAOKE_EFFECT } from "../subtitles/karaoke.ts";
 import type { EditAction } from "../timeline/timelineReducer";
 import type { TimelineTracks } from "../types";
 
@@ -65,6 +66,7 @@ const NAMES: Array<[RegExp, number]> = [
   [/vintage|vintaj|винтаж/, 303],
   [/black ?(?:&|and)? ?white|oq-? ?qora|черно-? ?бел/, 304],
   [/\bhdr\b/, 305],
+  [/karaoke|караоке|animated subtitles?/, 405],
 ];
 /** "cinematic" montaj uslubi ham bo'lishi mumkin: effekt deb faqat "effekt/rang/filtr" so'zi bilan olinadi. */
 const CINEMATIC = /cinematic|kinematografik/;
@@ -232,6 +234,8 @@ export type EffectPlan = {
   actions: EditAction[];
   /** Reja tuzilgan paytdagi video kliplar: qo'llashdan oldin timeline o'zgarmaganini tekshirish uchun. */
   videoIds: string[];
+  /** 405: subtitr uslubi (true — karaoke yoqiladi, false — oddiy uslubga qaytadi). Subtitr sozlamasi, timeline emas. */
+  karaoke?: boolean;
 };
 
 function paramsFor(effect: EffectDef, command: EffectCommand): Record<string, number> {
@@ -257,7 +261,8 @@ export function buildEffectPlan(commands: EffectCommand | readonly EffectCommand
   const lines: PlanLine[] = [];
   const issues: PlanIssue[] = [...new Set(list.flatMap((command) => command.unknownIds))].map((id) => ({ kind: "unknown" as const, id }));
   const actions: EditAction[] = [];
-  const plan = (): EffectPlan => ({ lines, issues, actions, videoIds: video.map((clip) => clip.id) });
+  let karaoke: boolean | undefined;
+  const plan = (): EffectPlan => ({ lines, issues, actions, videoIds: video.map((clip) => clip.id), ...(karaoke === undefined ? {} : { karaoke }) });
 
   if (list.every((command) => command.groups.length === 0)) return plan();
   if (count === 0) {
@@ -297,6 +302,16 @@ export function buildEffectPlan(commands: EffectCommand | readonly EffectCommand
         continue;
       }
       const params = paramsFor(effect, command);
+
+      if (id === KARAOKE_EFFECT) {
+        // Subtitrlar butun video bo'ylab: kliplar raqami ahamiyatsiz
+        const on = command.op === "add";
+        if (karaoke !== on) {
+          karaoke = on;
+          lines.push({ op: command.op, effectId: id, target: "all", params: {} });
+        }
+        continue;
+      }
 
       if (isTextAnimation(id)) {
         const ranges: Array<[number, number]> = indexes === "all" ? [[0, videoEnd]] : indexes.map((i) => [layout[i].start, layout[i].end]);

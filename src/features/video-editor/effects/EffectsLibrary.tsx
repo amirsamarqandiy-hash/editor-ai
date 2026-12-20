@@ -6,6 +6,8 @@ import { EffectPreview } from "./preview/EffectPreview";
 import { SpeedCurve } from "./velocity/SpeedCurve";
 import { TextEffectPreview } from "./text/TextOverlay";
 import { isTextAnimation } from "./text/textTrack.ts";
+import { KaraokePreview } from "../subtitles/KaraokeLine";
+import { KARAOKE_EFFECT } from "../subtitles/karaoke.ts";
 import { buildSpeed } from "./velocity/speedMath.ts";
 import type { EffectScope } from "./types";
 
@@ -77,6 +79,8 @@ export function EffectsLibrary({ selectedClipId, selectedClipLabel, selectedClip
                   <span className="ve-fx__tile">
                     {effect.category === "velocity" ? (
                       <SpeedCurve effectId={effect.id} className="ve-fx__thumb" />
+                    ) : effect.id === KARAOKE_EFFECT ? (
+                      <KaraokePreview size={0.13} className="ve-fx__thumb" />
                     ) : isTextAnimation(effect.id) ? (
                       <TextEffectPreview animation={effect.id} text="Aa Bb" size={0.2} className="ve-fx__thumb" />
                     ) : (
@@ -138,6 +142,7 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
   const velocity = effect.category === "velocity";
   const transition = effect.category === "transition";
   const textAnimation = isTextAnimation(effect.id) ? effect.id : null;
+  const karaoke = effect.id === KARAOKE_EFFECT;
   const chain = useMemo(() => [{ id: effect.id, params }], [effect.id, params]);
 
   function change(key: string, value: number) {
@@ -155,7 +160,11 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       closeLabel={t("common.close")}
       size="lg"
       footer={
-        ready && textAnimation !== null ? (
+        ready && karaoke ? (
+          <Button variant="primary" icon="check" onClick={() => onApply(params, { kind: "all" })}>
+            {t("fx.karaokeApply")}
+          </Button>
+        ) : ready && textAnimation !== null ? (
           <Button variant="primary" icon="plus" onClick={() => onApply(params, { kind: "all" })}>
             {t("text.addHere")}
           </Button>
@@ -181,6 +190,8 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       <div className="ve-fx__detail">
         {velocity ? (
           <SpeedCurve effectId={effect.id} points={buildSpeed(effect.id, params)?.points} detailed className="ve-fx__big" />
+        ) : karaoke ? (
+          <KaraokePreview size={0.09} className="ve-fx__big" />
         ) : textAnimation !== null ? (
           <TextEffectPreview animation={textAnimation} text="EDITOR AI" size={0.16} className="ve-fx__big" />
         ) : (
@@ -207,8 +218,9 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
             </label>
           ))}
         {textAnimation !== null && <p className="ve-fx__hint">{t("text.hint")}</p>}
-        {ready && textAnimation === null && !hasTimeline && <p className="ve-fx__hint">{t("fx.needTimeline")}</p>}
-        {ready && textAnimation === null && hasTimeline && <p className="ve-fx__hint">{selectedClipId ? t("fx.clipHint", { name: selectedClipLabel ?? "" }) : t("fx.selectClipHint")}</p>}
+        {karaoke && <p className="ve-fx__hint">{t("fx.karaokeHint")}</p>}
+        {ready && textAnimation === null && !karaoke && !hasTimeline && <p className="ve-fx__hint">{t("fx.needTimeline")}</p>}
+        {ready && textAnimation === null && !karaoke && hasTimeline && <p className="ve-fx__hint">{selectedClipId ? t("fx.clipHint", { name: selectedClipLabel ?? "" }) : t("fx.selectClipHint")}</p>}
         {velocity && <p className="ve-fx__hint">{t("fx.speedHint")}</p>}
         {transition && <p className="ve-fx__hint">{t("fx.transitionHint")}</p>}
       </div>

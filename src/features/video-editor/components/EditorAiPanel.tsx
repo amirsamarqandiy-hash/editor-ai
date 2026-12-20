@@ -20,6 +20,7 @@ type Props = {
   texts: readonly TextItem[];
   dispatch: Dispatch<TimelineAction>;
   onSubtitles: (on: boolean) => void;
+  onKaraoke: (on: boolean) => void;
   onBeforeEdit: () => void;
 };
 
@@ -27,10 +28,10 @@ type Props = {
  * Video Editor'ning AI yordamchisi (8-bosqich): musiqaga mos montaj va subtitrni boshqarish.
  * Hammasi shu kompyuterda hisoblanadi; pullik AI ulanmagan va buni ochiq aytadi.
  */
-export function EditorAiPanel({ media, tracks, effects, texts, dispatch, onSubtitles, onBeforeEdit }: Props) {
+export function EditorAiPanel({ media, tracks, effects, texts, dispatch, onSubtitles, onKaraoke, onBeforeEdit }: Props) {
   const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
-  const director = useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onBeforeEdit });
+  const director = useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onKaraoke, onBeforeEdit });
 
   function send() {
     const text = prompt.trim();

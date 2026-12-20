@@ -1499,6 +1499,26 @@
   to { opacity: 1; transform: translate(-50%, -100%); }
 }
 
+/* 405 karaoke: so'zlar oq, o'z vaqtida rangga kiradi; hozirgi so'z biroz kattalashadi (eksportdagi ASS bilan bir xil) */
+.ve-screen__subtitle--karaoke {
+  text-shadow: 0 0 2px #000, 0 2px 0 #000, 2px 0 0 #000, -2px 0 0 #000, 0 -2px 0 #000;
+}
+
+.ve-karaoke__word {
+  display: inline-block;
+  line-height: 1;
+}
+
+.ve-karaoke__word.is-on {
+  color: var(--sub-color, #ffd60a);
+}
+
+.ve-karaoke-sample {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: calc(var(--sample-size, 0.12) * 100cqmin);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ve-screen__subtitle--pop,
   .ve-screen__subtitle--box,

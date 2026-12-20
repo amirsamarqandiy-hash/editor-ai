@@ -6,6 +6,7 @@ import { findAt, formatTime, layoutTrack, type PlacedClip, sourceTimeAt, clipTra
 import { rateAt } from "../effects/velocity/speedMath.ts";
 import { subtitleAnchor } from "../subtitles/placement";
 import { TextOverlay } from "../effects/text/TextOverlay";
+import { KaraokeLine } from "../subtitles/KaraokeLine";
 import type { TextItem } from "../effects/text/textTrack.ts";
 import type { ChainItem } from "../effects/catalog";
 import { FxLayer } from "../effects/FxLayer";
@@ -198,7 +199,7 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
             className={cx("ve-screen__subtitle", `ve-screen__subtitle--${subtitleStyle.preset}`)}
             style={{ top: `${subtitleAnchor(ratio, activeMedia?.width, activeMedia?.height) * 100}%`, ["--sub-color" as string]: subtitleStyle.color }}
           >
-            {cue.text}
+            {subtitleStyle.preset === "karaoke" ? <KaraokeLine text={cue.text} start={cue.start} end={cue.end} time={time} /> : cue.text}
           </span>
         )}
       </div>

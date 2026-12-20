@@ -20,6 +20,7 @@ import { TRANSITION_DEFAULT } from "./effects/transitions/transitions.ts";
 import { isTextAnimation, newTextItem, TEXT_MIN_DURATION, DEFAULT_TEXT_DURATION, type TextAnimation } from "./effects/text/textTrack.ts";
 import { AppliedEffects } from "./effects/AppliedEffects";
 import { EffectsLibrary } from "./effects/EffectsLibrary";
+import { KARAOKE_EFFECT } from "./subtitles/karaoke.ts";
 import { Timeline } from "./components/Timeline";
 import { useExport } from "./export/useExport";
 import { AUDIO_ACCEPT, VIDEO_ACCEPT } from "./media/validateFile";
@@ -118,6 +119,12 @@ export function VideoEditorPage() {
   const selectText = useCallback((id: string | null) => {
     setSelectedTextId(id);
     if (id) setSelectedClipId(null);
+  }, []);
+
+  /** 405 (effektlar kutubxonasi yoki AI): karaoke yoqiladi yoki oddiy uslubga qaytadi. Rang o'zgarmaydi. */
+  const setKaraoke = useCallback((on: boolean) => {
+    if (on) setSubtitlesOn(true);
+    setSubtitleStyle((style) => (on ? { ...style, preset: "karaoke" } : style.preset === "karaoke" ? { ...style, preset: "plain" } : style));
   }, []);
 
   // ---------- Matn yo'lagi ----------
@@ -319,7 +326,7 @@ export function VideoEditorPage() {
     />
   );
 
-  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} effects={effects} texts={texts} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
+  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} effects={effects} texts={texts} dispatch={dispatch} onSubtitles={setSubtitlesOn} onKaraoke={setKaraoke} onBeforeEdit={() => store.setPlaying(false)} />;
 
   const selectedVideoIndex = activeClipId ? tracks.video.findIndex((clip) => clip.id === activeClipId) : -1;
   const effectsPanel = (
@@ -331,6 +338,10 @@ export function VideoEditorPage() {
       trial={trialFx}
       onTrial={setTrialFx}
       onApply={(effectId, params, scope) => {
+        if (effectId === KARAOKE_EFFECT) {
+          setKaraoke(true);
+          return;
+        }
         if (isTextAnimation(effectId)) {
           // Matn effekti: kursor turgan joyga shu animatsiyali yangi matn
           addText(effectId);
