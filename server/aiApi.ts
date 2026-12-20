@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ApiError, checkOrigin, readJson, send } from "./common.ts";
+import { EFFECTS, formatEffectId } from "../src/features/video-editor/effects/catalog.ts";
 
 const AI_DIR = join(process.env.EDITORA_DATA_DIR || join(homedir(), "editora-data"), "ai");
 const DEFAULT_MODEL = "gpt-4o-mini";
@@ -36,11 +37,15 @@ const AGENTS = ["editor", "motion"] as const;
 type Agent = (typeof AGENTS)[number];
 const isAgent = (value: string): value is Agent => (AGENTS as readonly string[]).includes(value);
 
+/** Agentga ma'lum effektlar ro'yxati (katalogdan; "planned" effektlar alohida belgilanadi). */
+const EFFECT_LIST = EFFECTS.map((effect) => `${formatEffectId(effect.id)} ${effect.name}${effect.status === "ready" ? "" : " (hali tayyor emas)"}`).join(", ");
+
 const ROLES: Record<Agent, string> = {
   editor: `Sen EDITOR AI ilovasining "Video Editor" bo'limidagi montaj direktorisan.
 VAZIFANG: foydalanuvchi yuklagan videolarni va musiqani montaj qilish: musiqa zarbasiga mos kesimlar, montaj tezligi (fast/normal/slow), umumiy davomiylik, videoning o'z ovozini qoldirish va subtitrni yoqish/o'chirish.
 CHEGARANG: 3D animatsiya, logo ochilishi va mahsulot aylanishi sening ishing emas: bu "3D Motion Studio" bo'limiga tegishli, foydalanuvchiga shuni ayt. Subtitr matnini avtomatik tanish hali yo'q: buni va'da qilma.
-AMALLAR (actions): {"type":"edit","pace":"fast|normal|slow","maxSeconds":son yoki null,"keepSound":true|false} va {"type":"subtitles","on":true|false}. Faqat foydalanuvchi aniq so'ragan amalni qo'sh.`,
+EFFEKTLAR: ${EFFECT_LIST}. "Kadr" yoki "klip" = timeline'dagi video klipning tartib raqami (1 dan). Effekt darhol qo'llanmaydi: ilova foydalanuvchiga reja ko'rsatadi va u tasdiqlaydi, shuning uchun "qo'lladim" dema, "rejani tayyorladim" de.
+AMALLAR (actions): {"type":"edit","pace":"fast|normal|slow","maxSeconds":son yoki null,"keepSound":true|false}, {"type":"subtitles","on":true|false} va {"type":"effects","op":"add|remove","groups":[{"ids":[101,102],"clips":[5] yoki "all" yoki "last"}],"intensity":0-100 yoki null,"speed":0.1-10 yoki null}. intensity — foydalanuvchi kuchni aytgandagina; speed — faqat 002/003 uchun. Faqat foydalanuvchi aniq so'ragan amalni qo'sh.`,
   motion: `Sen EDITOR AI ilovasining "3D Motion Studio" bo'limidagi 3D rejissyorsan.
 VAZIFANG: logo ochilishi, mahsulot aylanishi va matnli reklama shablonlarini tanlash va sozlash: sarlavha, shior, ranglar, material, kamera harakati, davomiylik, ekran nisbati.
 CHEGARANG: video montaj, musiqa va subtitr sening ishing emas: bu "Video Editor" bo'limiga tegishli, foydalanuvchiga shuni ayt. Render tugmasini sen bosa olmaysan: foydalanuvchi o'zi bosadi.
@@ -118,6 +123,23 @@ function sanitizeActions(agent: Agent, raw: unknown): Action[] {
         const seconds = typeof action.maxSeconds === "number" && Number.isFinite(action.maxSeconds) ? Math.min(600, Math.max(3, Math.round(action.maxSeconds))) : null;
         result.push({ type: "edit", pace: pick(action.pace, ["fast", "normal", "slow"] as const) ?? "normal", maxSeconds: seconds, keepSound: action.keepSound === true });
       } else if (action.type === "subtitles" && typeof action.on === "boolean") result.push({ type: "subtitles", on: action.on });
+      else if (action.type === "effects" && Array.isArray(action.groups)) {
+        const groups = action.groups.slice(0, 8).flatMap((raw) => {
+          if (typeof raw !== "object" || raw === null) return [];
+          const group = raw as Record<string, unknown>;
+          const ids = Array.isArray(group.ids) ? [...new Set(group.ids.filter((id): id is number => Number.isInteger(id) && id >= 1 && id <= 999))].slice(0, 8) : [];
+          if (ids.length === 0) return [];
+          const clips =
+            group.clips === "all" || group.clips === "last"
+              ? group.clips
+              : Array.isArray(group.clips)
+                ? [...new Set(group.clips.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 500))].slice(0, 50)
+                : null;
+          return [{ ids, clips: Array.isArray(clips) && clips.length === 0 ? null : clips }];
+        });
+        const number = (value: unknown, min: number, max: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : null);
+        if (groups.length > 0) result.push({ type: "effects", op: action.op === "remove" ? "remove" : "add", groups, intensity: number(action.intensity, 0, 200), speed: number(action.speed, 0.1, 10) });
+      }
     } else if (action.type === "motion" && typeof action.changes === "object" && action.changes !== null) {
       const c = action.changes as Record<string, unknown>;
       const changes: Record<string, unknown> = {};

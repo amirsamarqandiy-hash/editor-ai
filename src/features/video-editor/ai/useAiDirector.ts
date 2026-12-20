@@ -2,24 +2,34 @@ import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
 import { useI18n } from "../../../i18n/i18n-context";
 import { errorKeyOf, useAgent } from "../../ai/useAgent";
 import type { AgentAction } from "../../../services/aiApi";
+import { formatEffectId, getEffect, MAX_CHAIN } from "../effects/catalog";
+import type { EffectInstance } from "../effects/types";
 import type { TimelineAction } from "../timeline/timelineReducer";
 import { AUDIO_TRACKS, type Clip, type MediaItem, type TimelineTracks } from "../types";
 import { analyzeAudio, analyzeVideo, AnalyzeError } from "./analyze";
 import type { BeatAnalysis } from "./beats";
-import { parseIntent, type Intent, type Pace } from "./intent";
+import { buildEffectPlan, commandFromAction, parseEffectCommand, planIsStale, type EffectCommand, type EffectPlan, type PlanIssue, type PlanLine } from "./effectCommands";
+import { hasStrongEdit, parseIntent, type Intent, type Pace } from "./intent";
 import { planEdit, PlanError } from "./planner";
 import type { VideoInfo } from "./shots";
 
 /*
  * "AI direktor": topshiriqni tushunadi, musiqa ritmi va videolarni tahlil qiladi,
  * montajni rejalashtiradi va timeline'ga qo'yadi. Hammasi lokal; pullik AI ishlatilmaydi.
+ *
+ * Effekt buyruqlari ("101 ni 5-kadrga qo'sh") darhol qo'llanmaydi: avval reja ko'rsatiladi,
+ * foydalanuvchi "Qo'llash" ni bossa — bitta Undo qadami bo'lib timeline'ga yoziladi.
  */
 
 export type AiMessage = { id: string; role: "user" | "assistant"; text: string };
 
+/** Tasdiq kutayotgan effekt rejasi (ko'rsatish uchun tayyor matnlar bilan). */
+export type PendingPlan = { plan: EffectPlan; lines: string[]; notes: string[] };
+
 type Options = {
   media: MediaItem[];
   tracks: TimelineTracks;
+  effects: EffectInstance[];
   dispatch: Dispatch<TimelineAction>;
   onSubtitles: (on: boolean) => void;
   /** Timeline o'zgarishidan oldin (masalan, ijroni to'xtatish uchun). */
@@ -49,19 +59,30 @@ function intentFromActions(actions: AgentAction[]): Intent {
   return intent;
 }
 
-export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEdit }: Options) {
+/** Agentga yuboriladigan qisqa holat: kliplar soni va hozir qo'llangan effektlar. */
+function effectsContext(tracks: TimelineTracks, effects: readonly EffectInstance[]): string {
+  const index = new Map(tracks.video.map((clip, i) => [clip.id, i + 1]));
+  const applied = [
+    ...effects.map((effect) => `${formatEffectId(effect.effectId)} (${effect.scope.kind === "all" ? "butun video" : `${index.get(effect.scope.clipId) ?? "?"}-klip`})`),
+    ...tracks.video.flatMap((clip, i) => [clip.speed ? `${formatEffectId(clip.speed.id)} (${i + 1}-klip)` : "", clip.transition ? `${formatEffectId(clip.transition.id)} (${i + 1}-klip oxiri)` : ""]).filter(Boolean),
+  ];
+  return `Video kliplar: ${tracks.video.length} ta. Qo'llangan effektlar: ${applied.join(", ") || "yo'q"}.`;
+}
+
+export function useAiDirector({ media, tracks, effects, dispatch, onSubtitles, onBeforeEdit }: Options) {
   const { t } = useI18n();
   const agent = useAgent("editor");
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [status, setStatus] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingPlan | null>(null);
   const controller = useRef<AbortController | null>(null);
-  const latest = useRef({ media, tracks });
+  const latest = useRef({ media, tracks, effects });
   const beatCache = useRef(new Map<string, BeatAnalysis>());
   const videoCache = useRef(new Map<string, VideoInfo>());
 
   useEffect(() => {
-    latest.current = { media, tracks };
-  }, [media, tracks]);
+    latest.current = { media, tracks, effects };
+  }, [media, tracks, effects]);
 
   // Sahifadan chiqilganda ish to'xtatiladi
   useEffect(() => () => controller.current?.abort(), []);
@@ -70,11 +91,51 @@ export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEd
     setMessages((old) => [...old, { id: crypto.randomUUID(), role, text }]);
   }, []);
 
+  // ---------- Reja matnlari ----------
+  const effectLabel = useCallback((id: number) => `${formatEffectId(id)} ${getEffect(id)?.name ?? ""}`.trim(), []);
+  const targetLabel = useCallback((target: "all" | number[]) => (target === "all" ? t("ai.fx.all") : t("ai.fx.clips", { list: target.join(", ") })), [t]);
+
+  const lineText = useCallback(
+    (line: PlanLine) => {
+      const extras = [
+        line.params.intensity !== undefined ? t("ai.fx.intensity", { n: line.params.intensity }) : "",
+        line.params.speed !== undefined ? t("ai.fx.speed", { n: line.params.speed }) : "",
+      ].filter(Boolean);
+      const base = t(line.op === "add" ? "ai.fx.add" : "ai.fx.remove", { effect: effectLabel(line.effectId), target: targetLabel(line.target) });
+      return extras.length > 0 ? `${base} · ${extras.join(", ")}` : base;
+    },
+    [effectLabel, t, targetLabel],
+  );
+
+  const issueText = useCallback(
+    (issue: PlanIssue) => {
+      switch (issue.kind) {
+        case "unknown":
+          return t("ai.fx.unknown", { code: formatEffectId(issue.id) });
+        case "planned":
+          return t("ai.fx.planned", { effect: effectLabel(issue.id) });
+        case "noVideo":
+          return t("ai.fx.noVideo");
+        case "noClip":
+          return t("ai.fx.noClip", { list: issue.numbers.join(", "), count: issue.count });
+        case "lastTransition":
+          return t("ai.fx.lastTransition", { effect: effectLabel(issue.id) });
+        case "duplicate":
+          return t("ai.fx.duplicate", { effect: effectLabel(issue.id), target: targetLabel(issue.target) });
+        case "chainFull":
+          return t("ai.fx.chainFull", { target: targetLabel(issue.target), max: MAX_CHAIN });
+        case "notFound":
+          return t("ai.fx.notFound", { effect: effectLabel(issue.id), target: targetLabel(issue.target) });
+      }
+    },
+    [effectLabel, t, targetLabel],
+  );
+
   const edit = useCallback(
-    async (intent: Intent, signal: AbortSignal): Promise<string> => {
+    async (intent: Intent, signal: AbortSignal): Promise<{ text: string; tracks: TimelineTracks | null }> => {
       const { media: items, tracks: current } = latest.current;
       const videos = items.filter((item) => item.status === "ready" && item.kind === "video");
-      if (videos.length === 0) return t("ai.run.noVideo");
+      if (videos.length === 0) return { text: t("ai.run.noVideo"), tracks: null };
 
       // Musiqa: audio yo'laklaridagi birinchi klip
       let music: { track: (typeof AUDIO_TRACKS)[number]; clip: Clip; item: MediaItem } | null = null;
@@ -148,7 +209,7 @@ export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEd
       else lines.push(t("ai.run.doneNoMusic", vars));
       lines.push(intent.keepSound ? t("ai.run.kept") : t("ai.run.muted"));
       lines.push(t("ai.run.undo"));
-      return lines.join("\n");
+      return { text: lines.join("\n"), tracks: next };
     },
     [dispatch, onBeforeEdit, t],
   );
@@ -158,19 +219,27 @@ export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEd
       const prompt = text.trim();
       if (!prompt || controller.current) return;
       say("user", prompt);
+      // Yangi buyruq eski (tasdiqlanmagan) rejani bekor qiladi
+      setPending(null);
+      // Effekt buyrug'i lokal ham tushuniladi: agent uni qaytarmasa, xavfsizlik uchun shu ishlatiladi
+      const local = parseEffectCommand(prompt);
+      let fx: EffectCommand[] | null = local ? [local] : null;
       // OpenAI ulangan bo'lsa, topshiriqni agent tushunadi (xotirasi va vazifasi bilan); aks holda lokal qoidalar
       let intent: Intent;
       let agentReply = "";
       if (agent.configured) {
         try {
-          const { media: items, tracks: current } = latest.current;
+          const { media: items, tracks: current, effects: applied } = latest.current;
           const videos = items.filter((item) => item.kind === "video" && item.status === "ready");
           const hasMusic = AUDIO_TRACKS.some((track) => current[track].length > 0);
-          const context = `Videolar: ${videos.length} ta (${videos.map((video) => `${Math.round(video.duration)} s`).join(", ") || "yo'q"}). Musiqa: ${hasMusic ? "bor" : "yo'q"}.`;
+          const context = `Videolar: ${videos.length} ta (${videos.map((video) => `${Math.round(video.duration)} s`).join(", ") || "yo'q"}). Musiqa: ${hasMusic ? "bor" : "yo'q"}. ${effectsContext(current, applied)}`;
           const result = await agent.send(prompt, context);
           intent = intentFromActions(result.actions);
+          // Agent effektlarni bir nechta amalga bo'lib qaytarishi mumkin: hammasi bitta rejaga yig'iladi
+          const fromAgent = result.actions.map(commandFromAction).filter((command): command is EffectCommand => command !== null);
+          if (fromAgent.length > 0) fx = fromAgent;
           agentReply = result.reply;
-          if (!intent.edit && intent.subtitles === null) {
+          if (!intent.edit && intent.subtitles === null && !fx) {
             say("assistant", agentReply || t("ai.noReply"));
             return;
           }
@@ -178,10 +247,16 @@ export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEd
           // OpenAI xatosi: ochiq aytiladi va lokal qoidalar bilan davom etiladi
           agentReply = t("ai.fallback", { reason: t(errorKeyOf(error)) });
           intent = parseIntent(prompt);
+          if (fx && intent.edit && !hasStrongEdit(prompt)) intent.edit = false;
         }
-      } else intent = parseIntent(prompt);
-      if (intent.unknown) {
-        say("assistant", agentReply ? `${agentReply}\n\n${t("ai.run.unknown")}` : t("ai.run.unknown"));
+      } else {
+        intent = parseIntent(prompt);
+        // "cinematic effektini qo'sh" — effekt, montaj emas
+        if (fx && intent.edit && !hasStrongEdit(prompt)) intent.edit = false;
+      }
+      if (intent.unknown && !fx) {
+        const help = `${t("ai.run.unknown")}\n${t("ai.run.unknownFx")}`;
+        say("assistant", agentReply ? `${agentReply}\n\n${help}` : help);
         return;
       }
 
@@ -190,12 +265,15 @@ export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEd
         onSubtitles(intent.subtitles === "on");
         replies.push(intent.subtitles === "on" ? t("ai.run.subOn") : t("ai.run.subOff"));
       }
+      let editedTracks: TimelineTracks | null = null;
       if (intent.edit) {
         const abort = new AbortController();
         controller.current = abort;
         setStatus(t("ai.status.start"));
         try {
-          replies.unshift(await edit(intent, abort.signal));
+          const result = await edit(intent, abort.signal);
+          editedTracks = result.tracks;
+          replies.unshift(result.text);
         } catch (error) {
           if (abort.signal.aborted) replies.unshift(t("ai.run.cancelled"));
           else if (error instanceof PlanError) replies.unshift(t("ai.run.noVideo"));
@@ -204,17 +282,52 @@ export function useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEd
             console.error("[ai]", error);
             replies.unshift(t("ai.run.failed"));
           }
+          // Montaj bajarilmadi: effekt rejasi ham tuzilmaydi (kliplar kutilganidek emas)
+          fx = null;
         } finally {
           controller.current = null;
           setStatus(null);
         }
       }
+
+      if (fx) {
+        // Montajdan keyin effektlar YANGI kliplarga rejalashtiriladi
+        const { tracks: current, effects: applied } = latest.current;
+        const base = editedTracks ?? current;
+        const alive = new Set(base.video.map((clip) => clip.id));
+        const baseEffects = editedTracks ? applied.filter((effect) => effect.scope.kind === "all" || alive.has(effect.scope.clipId)) : applied;
+        const plan = buildEffectPlan(fx, base, baseEffects);
+        const notes = plan.issues.map(issueText);
+        if (plan.actions.length > 0) {
+          setPending({ plan, lines: plan.lines.map(lineText), notes });
+          replies.push(t("ai.fx.ask"));
+        } else replies.push([...notes, t("ai.fx.nothing")].join("\n"));
+      }
       say("assistant", [agentReply, ...replies].filter(Boolean).join("\n\n"));
     },
-    [agent, edit, onSubtitles, say, t],
+    [agent, edit, issueText, lineText, onSubtitles, say, t],
   );
+
+  /** Rejani qo'llash: bitta "batch" amali — Ctrl+Z hammasini birga qaytaradi. */
+  const applyPlan = useCallback(() => {
+    if (!pending) return;
+    setPending(null);
+    if (planIsStale(pending.plan, latest.current.tracks)) {
+      say("assistant", t("ai.fx.stale"));
+      return;
+    }
+    onBeforeEdit();
+    dispatch({ type: "batch", actions: pending.plan.actions });
+    say("assistant", t("ai.fx.applied", { n: pending.lines.length }));
+  }, [dispatch, onBeforeEdit, pending, say, t]);
+
+  const discardPlan = useCallback(() => {
+    if (!pending) return;
+    setPending(null);
+    say("assistant", t("ai.fx.discarded"));
+  }, [pending, say, t]);
 
   const cancel = useCallback(() => controller.current?.abort(), []);
 
-  return { messages, status, busy: status !== null, run, cancel, agent };
+  return { messages, status, busy: status !== null, run, cancel, agent, pending, applyPlan, discardPlan };
 }

@@ -4,16 +4,18 @@ import { useI18n } from "../../../i18n/i18n-context";
 import type { TranslationKey } from "../../../i18n/uz";
 import { AgentMemory } from "../../ai/AgentMemory";
 import { useAiDirector } from "../ai/useAiDirector";
+import type { EffectInstance } from "../effects/types";
 import type { TimelineAction } from "../timeline/timelineReducer";
 import type { MediaItem, TimelineTracks } from "../types";
 
 import "../video-editor.css";
 
-const SUGGESTIONS: TranslationKey[] = ["ai.suggestion.music", "ai.suggestion.ad", "ai.suggestion.cinematic", "ai.suggestion.subtitles"];
+const SUGGESTIONS: TranslationKey[] = ["ai.suggestion.music", "ai.suggestion.ad", "ai.suggestion.cinematic", "ai.suggestion.subtitles", "ai.suggestion.fx"];
 
 type Props = {
   media: MediaItem[];
   tracks: TimelineTracks;
+  effects: EffectInstance[];
   dispatch: Dispatch<TimelineAction>;
   onSubtitles: (on: boolean) => void;
   onBeforeEdit: () => void;
@@ -23,10 +25,10 @@ type Props = {
  * Video Editor'ning AI yordamchisi (8-bosqich): musiqaga mos montaj va subtitrni boshqarish.
  * Hammasi shu kompyuterda hisoblanadi; pullik AI ulanmagan va buni ochiq aytadi.
  */
-export function EditorAiPanel({ media, tracks, dispatch, onSubtitles, onBeforeEdit }: Props) {
+export function EditorAiPanel({ media, tracks, effects, dispatch, onSubtitles, onBeforeEdit }: Props) {
   const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
-  const director = useAiDirector({ media, tracks, dispatch, onSubtitles, onBeforeEdit });
+  const director = useAiDirector({ media, tracks, effects, dispatch, onSubtitles, onBeforeEdit });
 
   function send() {
     const text = prompt.trim();
@@ -70,6 +72,33 @@ export function EditorAiPanel({ media, tracks, dispatch, onSubtitles, onBeforeEd
               {message.text}
             </div>
           ))
+        )}
+        {director.pending && (
+          <div className="ve-ai__plan" role="group" aria-label={t("ai.fx.planTitle")}>
+            <p className="ve-ai__plan-title">
+              <Icon name="palette" size={14} /> {t("ai.fx.planTitle")}
+            </p>
+            <ol className="ve-ai__plan-lines">
+              {director.pending.lines.map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ol>
+            {director.pending.notes.length > 0 && (
+              <ul className="ve-ai__plan-notes">
+                {director.pending.notes.map((note, index) => (
+                  <li key={index}>{note}</li>
+                ))}
+              </ul>
+            )}
+            <div className="ve-ai__plan-actions">
+              <Button size="sm" variant="primary" onClick={director.applyPlan}>
+                {t("ai.fx.apply")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={director.discardPlan}>
+                {t("ai.fx.discard")}
+              </Button>
+            </div>
+          </div>
         )}
         {director.status && (
           <div className="ve-ai__working" role="status">

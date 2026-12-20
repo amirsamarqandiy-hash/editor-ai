@@ -1,5 +1,5 @@
-import { MIN_CLIP_DURATION, TRACKS, type Clip, type TimelineTracks, type Track } from "../types";
-import { clamp } from "./timelineMath";
+import { MIN_CLIP_DURATION, TRACKS, type Clip, type TimelineTracks, type Track } from "../types.ts";
+import { clamp } from "./timelineMath.ts";
 import { splitSpeed, type SpeedSetting } from "../effects/velocity/speedMath.ts";
 import type { TransitionSetting } from "../effects/transitions/transitions.ts";
 import type { EffectInstance } from "../effects/types";
@@ -32,10 +32,10 @@ export type EffectAction =
   | { type: "effectRemove"; id: string }
   | { type: "effectMove"; id: string; direction: -1 | 1 };
 
-export type TimelineAction =
+/** Oddiy amallar: hujjatni o'zgartiradi, tarixga bitta qadam bo'lib yoziladi va "batch" ichida ham ishlatiladi. */
+export type EditAction =
   | { type: "add"; track: Track; clip: Clip; beforeClipId?: string }
   | { type: "remove"; clipId: string }
-  | { type: "removeMedia"; mediaId: string }
   | { type: "move"; clipId: string; direction: -1 | 1 }
   | { type: "reorder"; clipId: string; beforeClipId: string | null }
   | { type: "trim"; clipId: string; inPoint: number; outPoint: number; maxDuration: number }
@@ -44,17 +44,23 @@ export type TimelineAction =
   /** Bitta klipni bir nechta klipga almashtirish (jimliklarni kesish, sahnalarga bo'lish, yangi fayl bilan almashtirish). */
   | { type: "replace"; clipId: string; clips: Clip[] }
   | { type: "volume"; clipId: string; volume: number }
-  /** Saqlangan loyihani ochish: tarix tozalanadi. */
-  | { type: "load"; tracks: TimelineTracks; effects?: EffectInstance[] }
   /** Butun timeline'ni almashtirish (AI montaj). Bitta amal sifatida tarixga yoziladi: Ctrl+Z bilan qaytariladi. */
   | { type: "set"; tracks: TimelineTracks }
-  | { type: "undo" }
-  | { type: "redo" }
   /** Tezlik effekti: bir yoki bir nechta video klipga (null — oddiy tezlikka qaytarish). */
   | { type: "speed"; clipIds: string[]; speed: SpeedSetting | null }
   /** O'tish: klip(lar) oxiriga (null — olib tashlash). */
   | { type: "transition"; clipIds: string[]; transition: TransitionSetting | null }
   | EffectAction;
+
+export type TimelineAction =
+  | EditAction
+  | { type: "removeMedia"; mediaId: string }
+  /** Saqlangan loyihani ochish: tarix tozalanadi. */
+  | { type: "load"; tracks: TimelineTracks; effects?: EffectInstance[] }
+  | { type: "undo" }
+  | { type: "redo" }
+  /** Bir nechta amal ketma-ket, tarixda BITTA qadam (AI effekt rejasi): Ctrl+Z hammasini birga qaytaradi. */
+  | { type: "batch"; actions: EditAction[] };
 
 export const EMPTY_TRACKS: TimelineTracks = { video: [], audio1: [], audio2: [], audio3: [] };
 
@@ -244,6 +250,16 @@ function applyEffect(effects: EffectInstance[], action: EffectAction): EffectIns
 
 const isEffectAction = (action: TimelineAction): action is EffectAction => action.type.startsWith("effect");
 
+/** Bitta oddiy amalni hujjatga qo'llaydi. O'zgarish bo'lmasa, aynan o'sha obyektni qaytaradi. */
+function applyDoc(doc: EditorDoc, action: EditAction): EditorDoc {
+  if (isEffectAction(action)) {
+    const effects = applyEffect(doc.effects, action);
+    return effects === doc.effects ? doc : { ...doc, effects };
+  }
+  const tracks = apply(doc.tracks, action);
+  return tracks === doc.tracks ? doc : { tracks, effects: syncEffects(doc.effects, action, tracks) };
+}
+
 export function timelineReducer(state: TimelineHistory, action: TimelineAction): TimelineHistory {
   if (action.type === "load") return { past: [], present: { tracks: action.tracks, effects: syncEffects(action.effects ?? [], action, action.tracks) }, future: [] };
   if (action.type === "undo") {
@@ -272,16 +288,8 @@ export function timelineReducer(state: TimelineHistory, action: TimelineAction):
     return { past: state.past.map(purge), present: purge(state.present), future: state.future.map(purge) };
   }
 
-  let next: EditorDoc;
-  if (isEffectAction(action)) {
-    const effects = applyEffect(state.present.effects, action);
-    if (effects === state.present.effects) return state;
-    next = { ...state.present, effects };
-  } else {
-    const tracks = apply(state.present.tracks, action);
-    if (tracks === state.present.tracks) return state;
-    next = { tracks, effects: syncEffects(state.present.effects, action, tracks) };
-  }
+  const next = action.type === "batch" ? action.actions.reduce(applyDoc, state.present) : applyDoc(state.present, action);
+  if (next === state.present) return state;
   // Slayderni surish: bir xil effekt parametrining ketma-ket o'zgarishi bitta qadam
   const key = action.type === "effectParams" ? `params:${action.id}` : undefined;
   if (key && key === state.lastKey) return { ...state, present: next, future: [] };

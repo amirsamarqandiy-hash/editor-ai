@@ -929,6 +929,48 @@
   min-width: 0;
 }
 
+/* Effects Engine 3-bosqich: tasdiq kutayotgan AI effekt rejasi */
+.ve-ai__plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  font-size: var(--fs-sm);
+}
+
+.ve-ai__plan-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: 600;
+}
+
+.ve-ai__plan-title svg {
+  color: var(--accent-text);
+}
+
+.ve-ai__plan-lines,
+.ve-ai__plan-notes {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ve-ai__plan-notes {
+  color: var(--warning);
+}
+
+.ve-ai__plan-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .ve-ai__composer {
   display: flex;
   align-items: flex-end;

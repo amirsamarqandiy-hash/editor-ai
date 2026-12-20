@@ -36,6 +36,13 @@ const FAST = [/tez/, /dinamik/, /energik/, /reklama/, /\bfast/, /быстр/, /�
 const SLOW = [/sekin/, /sokin/, /kinemato/, /cinematic/, /\bslow/, /медленн/, /спокойн/, /кинематограф/, /romantik/, /lirik/];
 const KEEP_SOUND = [/ovozi(ni)? (qolsin|qoldir|saqla)/, /original ovoz/, /asl ovoz/, /videoning ovozi/, /keep (the )?(original )?sound/, /оставь звук/, /оригинальн.* звук/];
 
+/** Aniq montaj so'zlari ("cinematic" kabi uslub so'zlarisiz): effekt buyrug'i bilan birga kelganda montaj shu bilan ajratiladi. */
+const STRONG_EDIT = [/\bedit/, /montaj/, /монтаж/, /\bmusiq/, /\bmusic/, /музык/, /ritm/, /ритм/, /zarb/, /\bbeat/, /reklama/, /реклам/, /yig'ib ber/, /\bmontage/];
+
+export function hasStrongEdit(input: string): boolean {
+  return has(normalize(input), STRONG_EDIT);
+}
+
 export function parseIntent(input: string): Intent {
   const text = normalize(input);
   const wantsSubtitles = has(text, SUBTITLE);

@@ -280,7 +280,7 @@ export function VideoEditorPage() {
     />
   );
 
-  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
+  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} effects={effects} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
 
   const selectedVideoIndex = activeClipId ? tracks.video.findIndex((clip) => clip.id === activeClipId) : -1;
   const effectsPanel = (
