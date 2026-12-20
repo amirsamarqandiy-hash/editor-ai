@@ -7,6 +7,7 @@ import { SaveButton, SaveStatus } from "../projects/SaveBar";
 import { useUnsavedWork } from "../projects/unsavedGuard";
 import { EditorAiPanel } from "./components/EditorAiPanel";
 import { ClipInspector } from "./components/ClipInspector";
+import { TextInspector } from "./components/TextInspector";
 import { ExportDialog } from "./components/ExportDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { MediaLibrary } from "./components/MediaLibrary";
@@ -16,6 +17,7 @@ import { useAutoSubtitles } from "./subtitles/useAutoSubtitles";
 import { getEffect, type ChainItem } from "./effects/catalog";
 import { buildSpeed } from "./effects/velocity/speedMath.ts";
 import { TRANSITION_DEFAULT } from "./effects/transitions/transitions.ts";
+import { isTextAnimation, newTextItem, TEXT_MIN_DURATION, DEFAULT_TEXT_DURATION, type TextAnimation } from "./effects/text/textTrack.ts";
 import { AppliedEffects } from "./effects/AppliedEffects";
 import { EffectsLibrary } from "./effects/EffectsLibrary";
 import { Timeline } from "./components/Timeline";
@@ -45,6 +47,7 @@ export function VideoEditorPage() {
   const [store] = useState(createPlaybackStore);
   const tracks = history.present.tracks;
   const effects = history.present.effects;
+  const texts = history.present.texts;
   const exporter = useExport();
   const [subtitlesOn, setSubtitlesOn] = useState(false);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
@@ -59,6 +62,7 @@ export function VideoEditorPage() {
   const [exportSettings, setExportSettings] = useState<ExportSettings>({ resolution: "1080p", fps: 30, quality: "standard" });
   const [selectedMediaId, setSelectedMediaId] = useState("");
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(40);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -68,11 +72,11 @@ export function VideoEditorPage() {
 
   // ---------- Saqlash va ochish ----------
   const { restore } = library;
-  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks, effects }), [ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks, effects]);
+  const projectState = useMemo(() => ({ ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks, effects, texts }), [ratio, exportSettings, subtitlesOn, subtitleStyle, cues, tracks, effects, texts]);
   const onProjectLoaded = useCallback(
     (loaded: LoadedVideoProject) => {
       restore(loaded.media);
-      dispatch({ type: "load", tracks: loaded.state.tracks, effects: loaded.state.effects });
+      dispatch({ type: "load", tracks: loaded.state.tracks, effects: loaded.state.effects, texts: loaded.state.texts });
       setProjectName(loaded.name);
       setRatio(loaded.state.ratio);
       setExportSettings(loaded.state.exportSettings);
@@ -81,6 +85,7 @@ export function VideoEditorPage() {
       setCues(loaded.state.cues);
       setSelectedMediaId("");
       setSelectedClipId(null);
+      setSelectedTextId(null);
     },
     [restore],
   );
@@ -103,6 +108,29 @@ export function VideoEditorPage() {
   const sourceItem = chosen?.status === "ready" ? chosen : library.media.find((item) => item.status === "ready" && item.kind === "video");
   const selectedClipExists = selectedClipId !== null && findClip(tracks, selectedClipId) !== null;
   const activeClipId = selectedClipExists ? selectedClipId : null;
+  const selectedText = selectedTextId ? texts.find((item) => item.id === selectedTextId) : undefined;
+
+  /** Klip tanlansa, matn tanlovi olib tashlanadi (va aksincha): inspektor bittasini ko'rsatadi. */
+  const selectClip = useCallback((clipId: string | null) => {
+    setSelectedClipId(clipId);
+    setSelectedTextId(null);
+  }, []);
+  const selectText = useCallback((id: string | null) => {
+    setSelectedTextId(id);
+    if (id) setSelectedClipId(null);
+  }, []);
+
+  // ---------- Matn yo'lagi ----------
+  /** Kursor turgan joyga yangi matn (video tugasa — oxiriga sig'diriladi). */
+  function addText(animation: TextAnimation = 403) {
+    const room = Math.max(0, total - TEXT_MIN_DURATION);
+    const start = total > 0 ? Math.min(store.getTime(), room) : 0;
+    const end = total > 0 ? Math.max(start + TEXT_MIN_DURATION, Math.min(start + DEFAULT_TEXT_DURATION, total)) : DEFAULT_TEXT_DURATION;
+    const item = newTextItem(crypto.randomUUID(), t("text.default"), start, animation, end);
+    store.setPlaying(false);
+    dispatch({ type: "textAdd", item });
+    selectText(item.id);
+  }
 
   // ---------- Timeline'ga qo'shish ----------
   const addToTimeline = useCallback((item: MediaItem, track: Track, beforeClipId?: string) => {
@@ -115,6 +143,7 @@ export function VideoEditorPage() {
       clip: { id: clipId, mediaId: item.id, inPoint: 0, outPoint: item.duration, volume: 1 },
     });
     setSelectedClipId(clipId);
+    setSelectedTextId(null);
   }, []);
 
   function onDropMedia(mediaId: string, track: Track, beforeClipId?: string) {
@@ -209,6 +238,10 @@ export function VideoEditorPage() {
       } else if (mod && event.key.toLowerCase() === "y") {
         event.preventDefault();
         dispatch({ type: "redo" });
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selectedTextId) {
+        event.preventDefault();
+        dispatch({ type: "textRemove", id: selectedTextId });
+        setSelectedTextId(null);
       } else if ((event.key === "Delete" || event.key === "Backspace") && activeClipId) {
         event.preventDefault();
         dispatch({ type: "remove", clipId: activeClipId });
@@ -217,7 +250,7 @@ export function VideoEditorPage() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeClipId, store, total]);
+  }, [activeClipId, selectedTextId, store, total]);
 
   // Ctrl+S — saqlash (matn yozayotganda ham ishlaydi)
   useEffect(() => {
@@ -251,7 +284,7 @@ export function VideoEditorPage() {
   );
 
   const preview = (
-    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} subtitleStyle={subtitleStyle} effects={effects} trial={trialFx} />
+    <PreviewPlayer tracks={tracks} mediaById={mediaById} total={total} store={store} ratio={ratio} sourceItem={sourceItem} onOpenImport={() => setImportOpen(true)} subtitles={activeCues} subtitleStyle={subtitleStyle} effects={effects} trial={trialFx} texts={texts} />
   );
 
   const timeline = (
@@ -263,7 +296,11 @@ export function VideoEditorPage() {
       zoom={zoom}
       onZoom={setZoom}
       selectedClipId={activeClipId}
-      onSelectClip={setSelectedClipId}
+      onSelectClip={selectClip}
+      texts={texts}
+      selectedTextId={selectedText ? selectedText.id : null}
+      onSelectText={selectText}
+      onAddText={() => addText()}
       dispatch={dispatch}
       onDropMedia={onDropMedia}
       onPickAudioToTimeline={pickAudio}
@@ -273,14 +310,16 @@ export function VideoEditorPage() {
     />
   );
 
-  const inspector = (
+  const inspector = selectedText ? (
+    <TextInspector key={selectedText.id} item={selectedText} store={store} dispatch={dispatch} onDeselect={() => setSelectedTextId(null)} />
+  ) : (
     <ClipInspector tracks={tracks} selectedClipId={activeClipId} mediaById={mediaById} store={store} dispatch={dispatch}
       onDeselect={() => setSelectedClipId(null)}
       importFile={(file, onReady) => library.importFiles([file], { onReady })}
     />
   );
 
-  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} effects={effects} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
+  const aiPanel = <EditorAiPanel media={library.media} tracks={tracks} effects={effects} texts={texts} dispatch={dispatch} onSubtitles={setSubtitlesOn} onBeforeEdit={() => store.setPlaying(false)} />;
 
   const selectedVideoIndex = activeClipId ? tracks.video.findIndex((clip) => clip.id === activeClipId) : -1;
   const effectsPanel = (
@@ -292,6 +331,11 @@ export function VideoEditorPage() {
       trial={trialFx}
       onTrial={setTrialFx}
       onApply={(effectId, params, scope) => {
+        if (isTextAnimation(effectId)) {
+          // Matn effekti: kursor turgan joyga shu animatsiyali yangi matn
+          addText(effectId);
+          return;
+        }
         if (getEffect(effectId)?.category === "transition") {
           // O'tish klip oxiriga; "hammasi" — oxirgisidan boshqa barcha video kliplar (bitta Undo qadami)
           const clipIds = scope.kind === "clip" ? [scope.clipId] : tracks.video.slice(0, -1).map((clip) => clip.id);
@@ -480,7 +524,7 @@ export function VideoEditorPage() {
         exporter={exporter}
         onStart={() => {
           store.setPlaying(false);
-          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues, subtitleStyle, effects });
+          void exporter.start({ tracks, mediaById, ratio, settings: exportSettings, subtitles: activeCues, subtitleStyle, effects, texts });
         }}
       />
 

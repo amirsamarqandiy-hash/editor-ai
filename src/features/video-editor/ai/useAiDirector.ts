@@ -3,6 +3,7 @@ import { useI18n } from "../../../i18n/i18n-context";
 import { errorKeyOf, useAgent } from "../../ai/useAgent";
 import type { AgentAction } from "../../../services/aiApi";
 import { formatEffectId, getEffect, MAX_CHAIN } from "../effects/catalog";
+import type { TextItem } from "../effects/text/textTrack.ts";
 import type { EffectInstance } from "../effects/types";
 import type { TimelineAction } from "../timeline/timelineReducer";
 import { AUDIO_TRACKS, type Clip, type MediaItem, type TimelineTracks } from "../types";
@@ -30,6 +31,8 @@ type Options = {
   media: MediaItem[];
   tracks: TimelineTracks;
   effects: EffectInstance[];
+  /** Matn yo'lagi: AI matn effektlarini (401–404) takrorlamasligi va olib tashlay olishi uchun. */
+  texts: readonly TextItem[];
   dispatch: Dispatch<TimelineAction>;
   onSubtitles: (on: boolean) => void;
   /** Timeline o'zgarishidan oldin (masalan, ijroni to'xtatish uchun). */
@@ -60,29 +63,30 @@ function intentFromActions(actions: AgentAction[]): Intent {
 }
 
 /** Agentga yuboriladigan qisqa holat: kliplar soni va hozir qo'llangan effektlar. */
-function effectsContext(tracks: TimelineTracks, effects: readonly EffectInstance[]): string {
+function effectsContext(tracks: TimelineTracks, effects: readonly EffectInstance[], texts: readonly TextItem[] = []): string {
   const index = new Map(tracks.video.map((clip, i) => [clip.id, i + 1]));
   const applied = [
     ...effects.map((effect) => `${formatEffectId(effect.effectId)} (${effect.scope.kind === "all" ? "butun video" : `${index.get(effect.scope.clipId) ?? "?"}-klip`})`),
+    ...texts.map((item) => `${formatEffectId(item.animation)} matn "${item.text.slice(0, 40)}" (${item.start.toFixed(1)}–${item.end.toFixed(1)} s)`),
     ...tracks.video.flatMap((clip, i) => [clip.speed ? `${formatEffectId(clip.speed.id)} (${i + 1}-klip)` : "", clip.transition ? `${formatEffectId(clip.transition.id)} (${i + 1}-klip oxiri)` : ""]).filter(Boolean),
   ];
   return `Video kliplar: ${tracks.video.length} ta. Qo'llangan effektlar: ${applied.join(", ") || "yo'q"}.`;
 }
 
-export function useAiDirector({ media, tracks, effects, dispatch, onSubtitles, onBeforeEdit }: Options) {
+export function useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onBeforeEdit }: Options) {
   const { t } = useI18n();
   const agent = useAgent("editor");
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingPlan | null>(null);
   const controller = useRef<AbortController | null>(null);
-  const latest = useRef({ media, tracks, effects });
+  const latest = useRef({ media, tracks, effects, texts });
   const beatCache = useRef(new Map<string, BeatAnalysis>());
   const videoCache = useRef(new Map<string, VideoInfo>());
 
   useEffect(() => {
-    latest.current = { media, tracks, effects };
-  }, [media, tracks, effects]);
+    latest.current = { media, tracks, effects, texts };
+  }, [media, tracks, effects, texts]);
 
   // Sahifadan chiqilganda ish to'xtatiladi
   useEffect(() => () => controller.current?.abort(), []);
@@ -101,7 +105,8 @@ export function useAiDirector({ media, tracks, effects, dispatch, onSubtitles, o
         line.params.intensity !== undefined ? t("ai.fx.intensity", { n: line.params.intensity }) : "",
         line.params.speed !== undefined ? t("ai.fx.speed", { n: line.params.speed }) : "",
       ].filter(Boolean);
-      const base = t(line.op === "add" ? "ai.fx.add" : "ai.fx.remove", { effect: effectLabel(line.effectId), target: targetLabel(line.target) });
+      const effect = line.text ? t("ai.fx.text", { effect: effectLabel(line.effectId), text: line.text }) : effectLabel(line.effectId);
+      const base = t(line.op === "add" ? "ai.fx.add" : "ai.fx.remove", { effect, target: targetLabel(line.target) });
       return extras.length > 0 ? `${base} · ${extras.join(", ")}` : base;
     },
     [effectLabel, t, targetLabel],
@@ -126,6 +131,8 @@ export function useAiDirector({ media, tracks, effects, dispatch, onSubtitles, o
           return t("ai.fx.chainFull", { target: targetLabel(issue.target), max: MAX_CHAIN });
         case "notFound":
           return t("ai.fx.notFound", { effect: effectLabel(issue.id), target: targetLabel(issue.target) });
+        case "needText":
+          return t("ai.fx.needText", { effect: effectLabel(issue.id) });
       }
     },
     [effectLabel, t, targetLabel],
@@ -229,10 +236,10 @@ export function useAiDirector({ media, tracks, effects, dispatch, onSubtitles, o
       let agentReply = "";
       if (agent.configured) {
         try {
-          const { media: items, tracks: current, effects: applied } = latest.current;
+          const { media: items, tracks: current, effects: applied, texts: placed } = latest.current;
           const videos = items.filter((item) => item.kind === "video" && item.status === "ready");
           const hasMusic = AUDIO_TRACKS.some((track) => current[track].length > 0);
-          const context = `Videolar: ${videos.length} ta (${videos.map((video) => `${Math.round(video.duration)} s`).join(", ") || "yo'q"}). Musiqa: ${hasMusic ? "bor" : "yo'q"}. ${effectsContext(current, applied)}`;
+          const context = `Videolar: ${videos.length} ta (${videos.map((video) => `${Math.round(video.duration)} s`).join(", ") || "yo'q"}). Musiqa: ${hasMusic ? "bor" : "yo'q"}. ${effectsContext(current, applied, placed)}`;
           const result = await agent.send(prompt, context);
           intent = intentFromActions(result.actions);
           // Agent effektlarni bir nechta amalga bo'lib qaytarishi mumkin: hammasi bitta rejaga yig'iladi
@@ -292,11 +299,11 @@ export function useAiDirector({ media, tracks, effects, dispatch, onSubtitles, o
 
       if (fx) {
         // Montajdan keyin effektlar YANGI kliplarga rejalashtiriladi
-        const { tracks: current, effects: applied } = latest.current;
+        const { tracks: current, effects: applied, texts: placed } = latest.current;
         const base = editedTracks ?? current;
         const alive = new Set(base.video.map((clip) => clip.id));
         const baseEffects = editedTracks ? applied.filter((effect) => effect.scope.kind === "all" || alive.has(effect.scope.clipId)) : applied;
-        const plan = buildEffectPlan(fx, base, baseEffects);
+        const plan = buildEffectPlan(fx, base, baseEffects, placed);
         const notes = plan.issues.map(issueText);
         if (plan.actions.length > 0) {
           setPending({ plan, lines: plan.lines.map(lineText), notes });

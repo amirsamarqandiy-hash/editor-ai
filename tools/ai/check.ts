@@ -8,6 +8,7 @@ import { hasStrongEdit, parseIntent } from "../../src/features/video-editor/ai/i
 import { buildEffectPlan, commandFromAction, parseEffectCommand, planIsStale, type EffectCommand } from "../../src/features/video-editor/ai/effectCommands.ts";
 import { timelineReducer, initialHistory } from "../../src/features/video-editor/timeline/timelineReducer.ts";
 import { planEdit } from "../../src/features/video-editor/ai/planner.ts";
+import { newTextItem, parseTextItem, parseTextItems, popScale, textAssEvent, textFrame, typeStep } from "../../src/features/video-editor/effects/text/textTrack.ts";
 import { buildVideoInfo, type RawSample, type VideoInfo } from "../../src/features/video-editor/ai/shots.ts";
 
 let failed = 0;
@@ -236,7 +237,7 @@ const planOf = (text: string, effects: Parameters<typeof buildEffectPlan>[2] = [
   const all = planOf("201 ni hammasiga qo'sh").actions[0];
   check("reja: o'tish hammasiga = oxirgisidan boshqa", all?.type === "transition" && same(all.clipIds, ["a", "b", "c", "d"]));
   check("reja: takror qo'shilmaydi", planOf("302 ni hammasiga qo'sh", [{ id: "x", effectId: 302, scope: { kind: "all" }, params: {}, enabled: true }]).issues[0]?.kind === "duplicate");
-  check("reja: tayyor bo'lmagan effekt", planOf("401 va 101 ni 1-kadrga").issues[0]?.kind === "planned");
+  check("reja: tayyor bo'lmagan effekt", planOf("405 va 101 ni 1-kadrga").issues[0]?.kind === "planned");
   check("reja: tezlik klipga yoziladi", planOf("003 ni 2-kadrga 4x").actions[0]?.type === "speed");
 
   // Bitta Undo qadami: reja qo'llanadi, Ctrl+Z hammasini birga qaytaradi
@@ -252,6 +253,53 @@ const planOf = (text: string, effects: Parameters<typeof buildEffectPlan>[2] = [
   check("bir nechta topshiriq bitta rejaga yig'iladi", two.lines.length === 3 && two.actions.length === 3);
   const fromAgent = commandFromAction({ type: "effects", op: "add", groups: [{ ids: [101, 555], clips: [2] }], intensity: 50, speed: null });
   check("OpenAI amali o'qiladi", same(fromAgent?.groups, [{ ids: [101], target: { kind: "clips", numbers: [2] } }]) && same(fromAgent?.unknownIds, [555]) && fromAgent?.intensity === 50);
+}
+
+console.log("\nMatn yo'lagi (401–404):");
+{
+  const kin = newTextItem("k", "Salom dunyo", 2, 401, 5);
+  const f0 = textFrame(kin, 2);
+  check("401: boshida so'zlar ko'rinmaydi", f0 !== null && f0.parts[0].opacity === 0 && f0.parts[0].scale === 0.6);
+  const f1 = textFrame(kin, 2.2);
+  check("401: so'zlar birin-ketin chiqadi", f1 !== null && f1.parts[0].opacity > f1.parts[2].opacity && f1.parts[2].opacity > 0);
+  check("401: vaqtdan tashqarida chizilmaydi", textFrame(kin, 1.9) === null && textFrame(kin, 5) === null);
+  const type = newTextItem("t", "ABCDE", 0, 402, 10);
+  const step = typeStep(type);
+  check("402: harflar soni vaqt bilan o'sadi", textFrame(type, 0)!.parts[0].text === "A" && textFrame(type, step * 2.5)!.parts[0].text === "ABC" && textFrame(type, 9)!.parts.length === 1);
+  check("403: 0 → 115% → 100%", popScale(0) === 0 && Math.abs(popScale(0.18) - 1.15) < 1e-9 && popScale(0.5) === 1);
+  const fade = newTextItem("f", "Hi", 0, 404, 3);
+  check("404: asta paydo bo'ladi va yo'qoladi", textFrame(fade, 0)!.opacity === 0 && textFrame(fade, 1.5)!.opacity === 1 && textFrame(fade, 2.9)!.opacity < 0.5);
+
+  const ass401 = textAssEvent(kin, 1920, 1080);
+  check("ASS 401: har so'zga alohida animatsiya", ass401.startsWith("Dialogue: 1,0:00:02.00,0:00:05.00,Default") && ass401.includes("\\t(0,250,") && ass401.includes("\\t(120,370,"));
+  check("ASS joylashuv: markaz va o'lcham", ass401.includes("\\an5\\pos(960,540)") && ass401.includes("\\fs97"));
+  check("ASS 403 va 404", textAssEvent({ ...kin, animation: 403 }, 1080, 1920).includes("\\fscx0\\fscy0\\t(0,180,\\fscx115\\fscy115)") && textAssEvent(fade, 1280, 720).includes("\\fad(400,400)"));
+  const evil = textAssEvent(newTextItem("e", "a{\\b0}b\nc", 0, 404, 2), 640, 360);
+  check("ASS: boshqaruv belgilari matndan tozalanadi", evil.endsWith("ab0b\\Nc") && !evil.includes("{\\b0}"));
+
+  check("tekshiruv: noto'g'ri elementlar rad etiladi", parseTextItem({ id: "x", text: "  ", start: 0, end: 2, animation: 401 }) === null && parseTextItem({ id: "x", text: "a", start: 0, end: 2, animation: 101 }) === null);
+  const fixed = parseTextItem({ id: "x", text: "a", start: 0, end: 2, animation: 404, y: 5, size: -1, color: "red" });
+  check("tekshiruv: qiymatlar chegaraga keltiriladi", fixed !== null && fixed.y === 0.92 && fixed.size === 0.04 && fixed.color === "#ffffff");
+  check("tekshiruv: takror id tashlab yuboriladi", parseTextItems([kin, kin, fade]).length === 2);
+
+  const base = timelineReducer(timelineReducer(initialHistory(), { type: "set", tracks: fxTracks }), { type: "textAdd", item: kin });
+  const typed = timelineReducer(timelineReducer(base, { type: "textUpdate", id: "k", patch: { text: "Sal" } }), { type: "textUpdate", id: "k", patch: { text: "Salom" } });
+  check("reducer: matn qo'shiladi va o'zgaradi", typed.present.texts.length === 1 && typed.present.texts[0].text === "Salom");
+  check("reducer: ketma-ket yozish — bitta Ctrl+Z", timelineReducer(typed, { type: "undo" }).present.texts[0].text === "Salom dunyo");
+  check("reducer: chegaradan tashqari qiymat tuzatiladi", timelineReducer(base, { type: "textUpdate", id: "k", patch: { end: 0, size: 9 } }).present.texts[0].end === 2.3);
+  check("reducer: o'chirish va qaytarish", timelineReducer(timelineReducer(base, { type: "textRemove", id: "k" }), { type: "undo" }).present.texts.length === 1);
+
+  const c1 = parseEffectCommand("\"Yangi kolleksiya\" matnini 2-kadrga 401 bilan qo'sh");
+  check("AI: qo'shtirnoqdagi matn o'qiladi", c1?.text === "Yangi kolleksiya" && same(c1.groups[0], { ids: [401], target: { kind: "clips", numbers: [2] } }));
+  check("AI: «» qo'shtirnoq, matndagi raqam effekt emas", same(parseEffectCommand("«Chegirma 50%» ni 403 bilan qo'sh")?.groups[0]?.ids, [403]) && parseEffectCommand("«Chegirma 50%» ni 403 bilan qo'sh")?.intensity === null);
+  const tp = buildEffectPlan(c1!, fxTracks, []);
+  const added = tp.actions[0];
+  check("AI reja: matn klip vaqtiga qo'yiladi", added?.type === "textAdd" && added.item.start === 3 && added.item.end === 6 && added.item.animation === 401);
+  check("AI reja: matnsiz so'ralsa halol aytiladi", buildEffectPlan(parseEffectCommand("402 ni hammasiga qo'sh")!, fxTracks, []).issues[0]?.kind === "needText");
+  const placed = timelineReducer(base, { type: "batch", actions: tp.actions }).present.texts;
+  check("AI reja: matn takror qo'shilmaydi", buildEffectPlan(c1!, fxTracks, [], placed).issues[0]?.kind === "duplicate");
+  check("AI reja: olib tashlash", buildEffectPlan(parseEffectCommand("401 ni olib tashla")!, fxTracks, [], placed).actions.length === 2);
+  check("OpenAI amali: matn o'qiladi", commandFromAction({ type: "effects", op: "add", groups: [{ ids: [404], clips: "all" }], text: "Salom" })?.text === "Salom");
 }
 
 console.log(`\nNatija: ${passed} o'tdi, ${failed} xato.`);

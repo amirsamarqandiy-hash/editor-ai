@@ -6,6 +6,7 @@ import { clamp, clipDuration, formatTime, layoutTrack, rulerStep } from "../time
 import type { TimelineAction } from "../timeline/timelineReducer";
 import { meanSpeed } from "../effects/velocity/speedMath.ts";
 import { formatEffectId, getEffect } from "../effects/catalog";
+import type { TextItem } from "../effects/text/textTrack.ts";
 import { AUDIO_TRACKS, MIN_CLIP_DURATION, TRACKS, type AudioTrack, type Clip, type MediaItem, type SubtitleCue, type TimelineTracks, type Track } from "../types";
 
 const MEDIA_DRAG_TYPE = "application/x-editora-media";
@@ -29,6 +30,12 @@ type TimelineProps = {
   canRedo: boolean;
   /** Subtitr yoqilgan bo'lsa beriladi. */
   subtitles?: SubtitleCue[];
+  /** Matn yo'lagi (401–404). */
+  texts: TextItem[];
+  selectedTextId: string | null;
+  onSelectText: (id: string | null) => void;
+  /** Kursor turgan joyga yangi matn qo'shish. */
+  onAddText: () => void;
 };
 
 type TrimDrag = {
@@ -73,6 +80,10 @@ export function Timeline({
   canUndo,
   canRedo,
   subtitles,
+  texts,
+  selectedTextId,
+  onSelectText,
+  onAddText,
 }: TimelineProps) {
   const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -348,6 +359,37 @@ export function Timeline({
           </div>
           {renderTrack("video")}
           {AUDIO_TRACKS.map(renderTrack)}
+          <div className="ve-tl-track ve-tl-track--subs ve-tl-track--texts">
+            <div className="ve-tl-track__label" onClick={(event) => event.stopPropagation()}>
+              <IconButton icon="plus" size="sm" variant="primary" label={t("text.add")} onClick={onAddText} />
+              <span>{t("timeline.text")}</span>
+            </div>
+            <div className="ve-tl-track__lane">
+              {texts.length === 0 && (
+                <div className="ve-tl-track__empty">
+                  <span>{t("timeline.dropText")}</span>
+                </div>
+              )}
+              {texts.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={cx("ve-tl-cue ve-tl-text", item.id === selectedTextId && "is-selected")}
+                  style={{ left: item.start * zoom, width: Math.max((item.end - item.start) * zoom, 6) }}
+                  title={`${formatEffectId(item.animation)} · ${item.text}`}
+                  aria-pressed={item.id === selectedTextId}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    store.setPlaying(false);
+                    store.setTime(Math.min(item.start, total));
+                    onSelectText(item.id);
+                  }}
+                >
+                  <span className="ve-tl-text__id">{formatEffectId(item.animation)}</span> {item.text}
+                </button>
+              ))}
+            </div>
+          </div>
           {subtitles && (
             <div className="ve-tl-track ve-tl-track--subs">
               <div className="ve-tl-track__label">

@@ -5,6 +5,7 @@ import type { TranslationKey } from "../../../i18n/uz";
 import { AgentMemory } from "../../ai/AgentMemory";
 import { useAiDirector } from "../ai/useAiDirector";
 import type { EffectInstance } from "../effects/types";
+import type { TextItem } from "../effects/text/textTrack.ts";
 import type { TimelineAction } from "../timeline/timelineReducer";
 import type { MediaItem, TimelineTracks } from "../types";
 
@@ -16,6 +17,7 @@ type Props = {
   media: MediaItem[];
   tracks: TimelineTracks;
   effects: EffectInstance[];
+  texts: readonly TextItem[];
   dispatch: Dispatch<TimelineAction>;
   onSubtitles: (on: boolean) => void;
   onBeforeEdit: () => void;
@@ -25,10 +27,10 @@ type Props = {
  * Video Editor'ning AI yordamchisi (8-bosqich): musiqaga mos montaj va subtitrni boshqarish.
  * Hammasi shu kompyuterda hisoblanadi; pullik AI ulanmagan va buni ochiq aytadi.
  */
-export function EditorAiPanel({ media, tracks, effects, dispatch, onSubtitles, onBeforeEdit }: Props) {
+export function EditorAiPanel({ media, tracks, effects, texts, dispatch, onSubtitles, onBeforeEdit }: Props) {
   const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
-  const director = useAiDirector({ media, tracks, effects, dispatch, onSubtitles, onBeforeEdit });
+  const director = useAiDirector({ media, tracks, effects, texts, dispatch, onSubtitles, onBeforeEdit });
 
   function send() {
     const text = prompt.trim();

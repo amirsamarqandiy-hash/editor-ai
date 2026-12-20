@@ -12,6 +12,8 @@ import { cleanParams, getEffect, MAX_CHAIN, type EffectDef } from "../effects/ca
 import { chainFor, type EffectInstance } from "../effects/types.ts";
 import { buildSpeed } from "../effects/velocity/speedMath.ts";
 import { TRANSITION_DEFAULT } from "../effects/transitions/transitions.ts";
+import { cleanText, isTextAnimation, newTextItem, type TextItem } from "../effects/text/textTrack.ts";
+import { layoutTrack } from "../timeline/timelineMath.ts";
 import type { EditAction } from "../timeline/timelineReducer";
 import type { TimelineTracks } from "../types";
 
@@ -26,7 +28,12 @@ export type EffectCommand = {
   intensity: number | null;
   /** "3x" — tezlik effektlari (002/003) uchun. */
   speed: number | null;
+  /** Qo'shtirnoq ichidagi matn — matn effektlari (401–404) uchun. */
+  text: string | null;
 };
+
+/** Qo'shtirnoq ichidagi matn ("..." yoki «...»). O'zbekcha tutuq belgisi (') qo'shtirnoq hisoblanmaydi. */
+const QUOTED = /["«“„]([^"«»“”„]{1,120})["»”“]/u;
 
 // ---------- Matnni tushunish ----------
 
@@ -114,7 +121,9 @@ function targetAt(text: string, at: number, end: number): ClipTarget | null {
 
 /** Buyruqdan effekt topshirig'ini ajratadi. Effekt tilga olinmagan bo'lsa — null. */
 export function parseEffectCommand(input: string): EffectCommand | null {
-  const text = normalize(input);
+  const quoted = QUOTED.exec(input);
+  // Qo'shtirnoq ichi raqam yoki kadr deb o'qilmasligi uchun o'rni bo'sh joy bilan almashtiriladi
+  const text = normalize(input).replace(QUOTED, (match) => " ".repeat(match.length));
   const tokens: Token[] = [];
   const unknownIds: number[] = [];
 
@@ -168,6 +177,7 @@ export function parseEffectCommand(input: string): EffectCommand | null {
     unknownIds: [...new Set(unknownIds)],
     intensity: intensity ? Number(intensity[1]) : null,
     speed: speed ? Number(speed[1].replace(",", ".")) : null,
+    text: quoted && cleanText(quoted[1]).trim() ? cleanText(quoted[1]).trim() : null,
   };
 }
 
@@ -195,13 +205,14 @@ export function commandFromAction(action: Record<string, unknown>): EffectComman
     unknownIds: [...new Set(unknownIds)],
     intensity: typeof action.intensity === "number" && Number.isFinite(action.intensity) ? action.intensity : null,
     speed: typeof action.speed === "number" && Number.isFinite(action.speed) ? action.speed : null,
+    text: typeof action.text === "string" && cleanText(action.text).trim() ? cleanText(action.text).trim() : null,
   };
 }
 
 // ---------- Reja ----------
 
 /** Rejadagi qator: nima, qaysi effekt, qayerga ("all" — butun video / hamma joy). */
-export type PlanLine = { op: "add" | "remove"; effectId: number; target: "all" | number[]; params: Record<string, number> };
+export type PlanLine = { op: "add" | "remove"; effectId: number; target: "all" | number[]; params: Record<string, number>; /** Matn effektlarida — qo'shiladigan matn. */ text?: string };
 
 export type PlanIssue =
   | { kind: "unknown"; id: number }
@@ -211,7 +222,8 @@ export type PlanIssue =
   | { kind: "lastTransition"; id: number }
   | { kind: "duplicate"; id: number; target: "all" | number[] }
   | { kind: "chainFull"; target: "all" | number[] }
-  | { kind: "notFound"; id: number; target: "all" | number[] };
+  | { kind: "notFound"; id: number; target: "all" | number[] }
+  | { kind: "needText"; id: number };
 
 export type EffectPlan = {
   lines: PlanLine[];
@@ -238,7 +250,7 @@ function shownParams(effect: EffectDef, params: Record<string, number>, command:
 }
 
 /** Topshiriq(lar) va joriy timeline'dan reja tuzadi (hech narsani o'zgartirmaydi). Bir nechta topshiriq bitta rejaga yig'iladi. */
-export function buildEffectPlan(commands: EffectCommand | readonly EffectCommand[], tracks: TimelineTracks, effects: readonly EffectInstance[]): EffectPlan {
+export function buildEffectPlan(commands: EffectCommand | readonly EffectCommand[], tracks: TimelineTracks, effects: readonly EffectInstance[], texts: readonly TextItem[] = []): EffectPlan {
   const list: readonly EffectCommand[] = Array.isArray(commands) ? commands : [commands];
   const video = tracks.video;
   const count = video.length;
@@ -257,6 +269,10 @@ export function buildEffectPlan(commands: EffectCommand | readonly EffectCommand
   let working: EffectInstance[] = [...effects];
   const speedClips = new Map<string, number | undefined>(video.map((clip) => [clip.id, clip.speed?.id]));
   const transitionClips = new Map<string, number | undefined>(video.map((clip) => [clip.id, clip.transition?.id]));
+  // Matnlar timeline vaqtiga qo'yiladi: klip qayerda turgan bo'lsa, matn ham o'sha oraliqda
+  const layout = layoutTrack(video);
+  const videoEnd = layout.length > 0 ? layout[layout.length - 1].end : 0;
+  let workingTexts: TextItem[] = [...texts];
 
   for (const command of list)
   for (const group of command.groups) {
@@ -281,6 +297,36 @@ export function buildEffectPlan(commands: EffectCommand | readonly EffectCommand
         continue;
       }
       const params = paramsFor(effect, command);
+
+      if (isTextAnimation(id)) {
+        const ranges: Array<[number, number]> = indexes === "all" ? [[0, videoEnd]] : indexes.map((i) => [layout[i].start, layout[i].end]);
+        if (command.op === "remove") {
+          const gone = workingTexts.filter((item) => item.animation === id && ranges.some(([from, to]) => item.start >= from - 1e-6 && item.start < to));
+          if (gone.length === 0) issues.push({ kind: "notFound", id, target: shownTarget(indexes) });
+          else {
+            gone.forEach((item) => actions.push({ type: "textRemove", id: item.id }));
+            workingTexts = workingTexts.filter((item) => !gone.includes(item));
+            lines.push({ op: "remove", effectId: id, target: shownTarget(indexes), params: {} });
+          }
+          continue;
+        }
+        if (!command.text) {
+          issues.push({ kind: "needText", id });
+          continue;
+        }
+        const text = command.text;
+        let added = 0;
+        for (const [from, to] of ranges) {
+          if (workingTexts.some((item) => item.animation === id && item.text === text && Math.abs(item.start - from) < 0.05)) continue;
+          const item = newTextItem(crypto.randomUUID(), text, from, id, to);
+          workingTexts.push(item);
+          actions.push({ type: "textAdd", item });
+          added += 1;
+        }
+        if (added === 0) issues.push({ kind: "duplicate", id, target: shownTarget(indexes) });
+        else lines.push({ op: "add", effectId: id, target: shownTarget(indexes), params: {}, text });
+        continue;
+      }
 
       if (command.op === "remove") {
         if (effect.category === "velocity") {

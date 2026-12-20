@@ -101,10 +101,11 @@ export const EFFECTS: readonly EffectDef[] = [
   def(305, "HDR Style", "color", "Aniq detallar, kuchli kontrast, to'yingan ranglar", "Crisp detail, strong contrast, rich colors", "webgl+ffmpeg", "ready", [intensity(60)]),
 
   // 05 — Matn
-  def(401, "Kinetic Typography", "text", "So'zlar harakat bilan chiqadi", "Words animate in with motion", "css+ass", "planned"),
-  def(402, "Typewriter", "text", "Harflar birin-ketin yoziladi", "Letters type out one by one", "css+ass", "planned"),
-  def(403, "Pop-up", "text", "Matn sakrab chiqadi", "Text pops up", "css+ass", "planned"),
-  def(404, "Fade In/Out", "text", "Matn asta paydo bo'ladi va yo'qoladi", "Text fades in and out", "css+ass", "planned"),
+  // Matn yo'lagiga yoziladi (effects/text/textTrack.ts): ko'rinish — CSS, eksport — ASS (bir xil vaqt qoidalari)
+  def(401, "Kinetic Typography", "text", "So'zlar birin-ketin kattalashib chiqadi", "Words pop in one after another", "css+ass", "ready"),
+  def(402, "Typewriter", "text", "Harflar birin-ketin yoziladi", "Letters type out one by one", "css+ass", "ready"),
+  def(403, "Pop-up", "text", "Matn sakrab chiqadi", "Text pops up", "css+ass", "ready"),
+  def(404, "Fade In/Out", "text", "Matn asta paydo bo'ladi va yo'qoladi", "Text fades in and out", "css+ass", "ready"),
   def(405, "Animated Subtitles", "text", "Animatsion subtitr (Montaj → Subtitr → Animatsiya uslubi)", "Animated subtitles (Timeline → Subtitles → Style)", "css+ass", "planned"),
 ];
 

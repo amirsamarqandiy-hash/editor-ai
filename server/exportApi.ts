@@ -22,6 +22,7 @@ import { outputLength, parseSpeed, type SpeedSetting } from "../src/features/vid
 import { transitionFilter } from "./transitionsFfmpeg.ts";
 import { parseTransition, transitionParts, type TransitionSetting } from "../src/features/video-editor/effects/transitions/transitions.ts";
 import { pipeline } from "node:stream/promises";
+import { MAX_TEXTS, parseTextItem, textAssEvent, type TextItem } from "../src/features/video-editor/effects/text/textTrack.ts";
 
 const ROOT = join(tmpdir(), "editora-export");
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
@@ -47,7 +48,7 @@ type Job = {
 type ClipSpec = { file: number; in: number; out: number; volume: number; effects: ChainItem[]; speed: SpeedSetting | null; transition: TransitionSetting | null };
 type SubStyle = { preset: "plain" | "pop" | "box" | "glow"; color: string };
 type CueSpec = { start: number; end: number; text: string; /** Pastki cheti: kadr balandligining ulushi */ y?: number };
-type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[]; subStyle: SubStyle };
+type Spec = { width: number; height: number; fps: number; quality: "standard" | "high"; video: ClipSpec[]; audio: ClipSpec[][]; subtitles: CueSpec[]; subStyle: SubStyle; texts: TextItem[] };
 type Probe = { hasVideo: boolean; hasAudio: boolean };
 
 class ApiError extends Error {
@@ -130,7 +131,13 @@ function parseSpec(data: Record<string, unknown>, fileCount: number): Spec {
     preset: presets.find((preset) => preset === rawStyle.preset) ?? "plain",
     color: typeof rawStyle.color === "string" && /^#[0-9a-f]{6}$/i.test(rawStyle.color) ? rawStyle.color : "#ffd60a",
   };
-  const spec: Spec = { width, height, fps, quality, video: clips(data.video, true), audio: audioLanes(data.audio).map((lane) => clips(lane)).filter((lane) => lane.length > 0), subtitles, subStyle };
+  // Matn yo'lagi (401–404): har bir element qat'iy tekshiriladi; noto'g'risi bo'lsa — butun so'rov rad etiladi
+  const texts = data.texts === undefined ? [] : list(data.texts, MAX_TEXTS).map((raw) => {
+    const item = parseTextItem(raw);
+    if (!item) throw new ApiError(400, "bad-request");
+    return item;
+  });
+  const spec: Spec = { width, height, fps, quality, video: clips(data.video, true), audio: audioLanes(data.audio).map((lane) => clips(lane)).filter((lane) => lane.length > 0), subtitles, subStyle, texts };
   const total = totalSeconds(spec);
   if (total <= 0 || total > MAX_SECONDS) throw new ApiError(400, "bad-request");
   return spec;
@@ -192,6 +199,7 @@ function assDocument(spec: Spec): string {
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ...events,
+    ...spec.texts.map((item) => textAssEvent(item, spec.width, spec.height)),
     "",
   ].join("\n");
 }
@@ -314,7 +322,7 @@ async function render(job: Job, spec: Spec, ffmpeg: string, ffprobe: string) {
   }
 
   // 3) Birlashtirish, musiqani qo'shish, subtitrni yozish
-  const burn = spec.subtitles.some((cue) => cue.text.trim() && cue.end > cue.start);
+  const burn = spec.subtitles.some((cue) => cue.text.trim() && cue.end > cue.start) || spec.texts.length > 0;
   if (burn) await writeFile(join(job.dir, "subs.ass"), assDocument(spec), "utf8");
   await step(total, [
     "-f", "concat", "-safe", "0", "-i", "video.txt",

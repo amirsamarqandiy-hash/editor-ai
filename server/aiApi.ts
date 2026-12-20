@@ -45,7 +45,7 @@ const ROLES: Record<Agent, string> = {
 VAZIFANG: foydalanuvchi yuklagan videolarni va musiqani montaj qilish: musiqa zarbasiga mos kesimlar, montaj tezligi (fast/normal/slow), umumiy davomiylik, videoning o'z ovozini qoldirish va subtitrni yoqish/o'chirish.
 CHEGARANG: 3D animatsiya, logo ochilishi va mahsulot aylanishi sening ishing emas: bu "3D Motion Studio" bo'limiga tegishli, foydalanuvchiga shuni ayt. Subtitr matnini avtomatik tanish hali yo'q: buni va'da qilma.
 EFFEKTLAR: ${EFFECT_LIST}. "Kadr" yoki "klip" = timeline'dagi video klipning tartib raqami (1 dan). Effekt darhol qo'llanmaydi: ilova foydalanuvchiga reja ko'rsatadi va u tasdiqlaydi, shuning uchun "qo'lladim" dema, "rejani tayyorladim" de.
-AMALLAR (actions): {"type":"edit","pace":"fast|normal|slow","maxSeconds":son yoki null,"keepSound":true|false}, {"type":"subtitles","on":true|false} va {"type":"effects","op":"add|remove","groups":[{"ids":[101,102],"clips":[5] yoki "all" yoki "last"}],"intensity":0-100 yoki null,"speed":0.1-10 yoki null}. intensity — foydalanuvchi kuchni aytgandagina; speed — faqat 002/003 uchun. Faqat foydalanuvchi aniq so'ragan amalni qo'sh.`,
+AMALLAR (actions): {"type":"edit","pace":"fast|normal|slow","maxSeconds":son yoki null,"keepSound":true|false}, {"type":"subtitles","on":true|false} va {"type":"effects","op":"add|remove","groups":[{"ids":[101,102],"clips":[5] yoki "all" yoki "last"}],"intensity":0-100 yoki null,"speed":0.1-10 yoki null,"text":"..." yoki null}. intensity — foydalanuvchi kuchni aytgandagina; speed — faqat 002/003 uchun; text — faqat matn effektlari (401–404) uchun: foydalanuvchi yozgan matnning o'zi, o'zgartirmasdan (matn berilmasa null). Faqat foydalanuvchi aniq so'ragan amalni qo'sh.`,
   motion: `Sen EDITOR AI ilovasining "3D Motion Studio" bo'limidagi 3D rejissyorsan.
 VAZIFANG: logo ochilishi, mahsulot aylanishi va matnli reklama shablonlarini tanlash va sozlash: sarlavha, shior, ranglar, material, kamera harakati, davomiylik, ekran nisbati.
 CHEGARANG: video montaj, musiqa va subtitr sening ishing emas: bu "Video Editor" bo'limiga tegishli, foydalanuvchiga shuni ayt. Render tugmasini sen bosa olmaysan: foydalanuvchi o'zi bosadi.
@@ -138,7 +138,8 @@ function sanitizeActions(agent: Agent, raw: unknown): Action[] {
           return [{ ids, clips: Array.isArray(clips) && clips.length === 0 ? null : clips }];
         });
         const number = (value: unknown, min: number, max: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : null);
-        if (groups.length > 0) result.push({ type: "effects", op: action.op === "remove" ? "remove" : "add", groups, intensity: number(action.intensity, 0, 200), speed: number(action.speed, 0.1, 10) });
+        const text = typeof action.text === "string" && action.text.trim() ? action.text.trim().slice(0, 120) : null;
+        if (groups.length > 0) result.push({ type: "effects", op: action.op === "remove" ? "remove" : "add", groups, intensity: number(action.intensity, 0, 200), speed: number(action.speed, 0.1, 10), text });
       }
     } else if (action.type === "motion" && typeof action.changes === "object" && action.changes !== null) {
       const c = action.changes as Record<string, unknown>;

@@ -1945,3 +1945,63 @@
   background: var(--accent);
   transition: width 0.3s;
 }
+
+/* Effects Engine 4-bosqich: matn yo'lagi (401–404). O'lcham kadrning qisqa tomoniga nisbatan — ASS eksport bilan bir xil. */
+.ve-screen__text {
+  position: absolute;
+  left: 50%;
+  z-index: 2;
+  max-width: 96%;
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: calc(var(--text-size, 0.09) * 100cqmin);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: pre;
+  -webkit-text-stroke: 0.14em #000;
+  paint-order: stroke fill;
+  text-shadow: 0.04em 0.04em 0 rgb(0 0 0 / 0.6);
+  pointer-events: none;
+  transform-origin: center;
+}
+
+.ve-screen__text-part {
+  display: inline-block;
+  transform-origin: center bottom;
+}
+
+.ve-text-preview {
+  container-type: size;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 20%, #3a1020, #0d0d12 70%);
+}
+
+.ve-tl-text {
+  background: rgb(255 214 10 / 0.18);
+  border-color: #ffd60a;
+}
+
+.ve-tl-text.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ve-tl-text__id {
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.ve-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ve-text-field__input {
+  min-height: 56px;
+  resize: vertical;
+  font: inherit;
+}

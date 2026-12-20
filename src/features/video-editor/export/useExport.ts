@@ -4,6 +4,7 @@ import { outputSize } from "../exportSize";
 import { subtitleAnchor } from "../subtitles/placement";
 import { layoutTrack, findAt } from "../timeline/timelineMath";
 import { chainFor, type EffectInstance } from "../effects/types";
+import type { TextItem } from "../effects/text/textTrack.ts";
 import { AUDIO_TRACKS, TRACKS, type ExportSettings, type MediaItem, type Ratio, type SubtitleCue, type SubtitleStyle, type TimelineTracks } from "../types";
 
 /*
@@ -26,6 +27,7 @@ export type ExportRequest = {
   subtitles: SubtitleCue[];
   subtitleStyle: SubtitleStyle;
   effects: readonly EffectInstance[];
+  texts: readonly TextItem[];
 };
 
 const API = "/api/export";
@@ -78,7 +80,7 @@ export function useExport() {
   }, [release]);
 
   const start = useCallback(
-    async ({ tracks, mediaById, ratio, settings, subtitles, subtitleStyle, effects }: ExportRequest) => {
+    async ({ tracks, mediaById, ratio, settings, subtitles, subtitleStyle, effects, texts }: ExportRequest) => {
       release();
       const abort = new AbortController();
       controller.current = abort;
@@ -110,6 +112,7 @@ export function useExport() {
             video: videoClips,
             audio: AUDIO_TRACKS.map((track) => clips(tracks[track])),
             subtitleStyle,
+            texts,
             subtitles: subtitles.map(({ start, end, text }) => {
               // Subtitr rasm ichida turishi uchun: shu paytda ko'rinayotgan video o'lchamidan joyi hisoblanadi
               const hit = findAt(layoutTrack(tracks.video), (start + end) / 2);

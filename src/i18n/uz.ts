@@ -722,6 +722,21 @@ export const uz = {
   "tools.errBusy": "Boshqa vosita ishlayapti, u tugashini kuting.",
   "tools.errNoAudio": "Klipda ovoz yo'q.",
   "tools.errFailed": "Ishlov berishda xato bo'ldi. Qayta urinib ko'ring.",
+  "text.title": "Matn sozlamalari",
+  "text.content": "Matn",
+  "text.animation": "Animatsiya",
+  "text.toPlayhead": "Kursor turgan joyga ko'chirish",
+  "text.size": "O'lchami",
+  "text.position": "Balandligi",
+  "text.remove": "Matnni o'chirish",
+  "text.add": "Matn qo'shish",
+  "text.default": "Matningiz",
+  "text.addHere": "Kursor turgan joyga matn qo'shish",
+  "text.hint": "Matn kursor turgan joyga qo'shiladi (3 soniya). Keyin uni o'ng paneldagi \"Matn sozlamalari\"da o'zgartirasiz.",
+  "timeline.text": "Matn",
+  "timeline.dropText": "+ tugmasi: kursor turgan joyga matn",
+  "ai.fx.needText": "{effect}: qo'shiladigan matnni qo'shtirnoq ichida yozing, masalan: \"Yangi kolleksiya\" matnini 401 bilan qo'sh.",
+  "ai.fx.text": "{effect} «{text}»",
 } as const;
 
 export type TranslationKey = keyof typeof uz;

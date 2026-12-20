@@ -170,7 +170,7 @@ type TimeFieldProps = {
 };
 
 /** Soniyani kiritish maydoni: yozib Enter bosish yoki −/+ tugmalari (0.1 soniya). */
-function TimeField({ label, value, onCommit, decreaseLabel, increaseLabel }: TimeFieldProps) {
+export function TimeField({ label, value, onCommit, decreaseLabel, increaseLabel }: TimeFieldProps) {
   const [text, setText] = useState(value.toFixed(1));
 
   function commit() {

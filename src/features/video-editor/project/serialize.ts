@@ -21,6 +21,7 @@ import { parseSpeed } from "../effects/velocity/speedMath.ts";
 import { cleanParams, getEffect } from "../effects/catalog";
 import type { EffectInstance } from "../effects/types";
 import { parseTransition } from "../effects/transitions/transitions.ts";
+import { parseTextItems, type TextItem } from "../effects/text/textTrack.ts";
 import { isObject, MEDIA_ID, MIME, number } from "../../projects/validate";
 
 /*
@@ -53,6 +54,8 @@ export type VideoProjectData = {
   cues: SubtitleCue[];
   tracks: TimelineTracks;
   effects: EffectInstance[];
+  /** Matn yo'lagi (401–404). Eski loyihalarda yo'q — bo'sh ro'yxat. */
+  texts: TextItem[];
   media: SavedMedia[];
 };
 
@@ -197,6 +200,7 @@ export function parseProjectData(raw: unknown): (VideoProjectState & { media: Sa
     cues: parseCues(raw.cues),
     tracks: parseTracks(raw.tracks, media),
     effects: parseEffects(raw.effects),
+    texts: parseTextItems(raw.texts),
     media,
   };
 }

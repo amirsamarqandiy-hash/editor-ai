@@ -3,6 +3,7 @@ import { clamp } from "./timelineMath.ts";
 import { splitSpeed, type SpeedSetting } from "../effects/velocity/speedMath.ts";
 import type { TransitionSetting } from "../effects/transitions/transitions.ts";
 import type { EffectInstance } from "../effects/types";
+import { cleanText, TEXT_MIN_DURATION, TEXT_SIZE, TEXT_Y, type TextItem } from "../effects/text/textTrack.ts";
 
 /*
  * Timeline holati va o'zgarishlar tarixi (bekor qilish / qaytarish).
@@ -12,8 +13,8 @@ import type { EffectInstance } from "../effects/types";
 
 const HISTORY_LIMIT = 100;
 
-/** Tarixda saqlanadigan hujjat: kliplar va ularga qo'llangan effektlar (ikkalasi ham Ctrl+Z bilan qaytariladi). */
-export type EditorDoc = { tracks: TimelineTracks; effects: EffectInstance[] };
+/** Tarixda saqlanadigan hujjat: kliplar, effektlar va matn yo'lagi (hammasi Ctrl+Z bilan qaytariladi). */
+export type EditorDoc = { tracks: TimelineTracks; effects: EffectInstance[]; texts: TextItem[] };
 
 export type TimelineHistory = {
   past: EditorDoc[];
@@ -31,6 +32,13 @@ export type EffectAction =
   | { type: "effectToggle"; id: string }
   | { type: "effectRemove"; id: string }
   | { type: "effectMove"; id: string; direction: -1 | 1 };
+
+/** Matn yo'lagi (401–404). */
+export type TextAction =
+  | { type: "textAdd"; item: TextItem }
+  /** Bir elementning ketma-ket o'zgarishlari (yozish, slayder) tarixda bitta qadam. */
+  | { type: "textUpdate"; id: string; patch: Partial<Omit<TextItem, "id">> }
+  | { type: "textRemove"; id: string };
 
 /** Oddiy amallar: hujjatni o'zgartiradi, tarixga bitta qadam bo'lib yoziladi va "batch" ichida ham ishlatiladi. */
 export type EditAction =
@@ -50,13 +58,14 @@ export type EditAction =
   | { type: "speed"; clipIds: string[]; speed: SpeedSetting | null }
   /** O'tish: klip(lar) oxiriga (null — olib tashlash). */
   | { type: "transition"; clipIds: string[]; transition: TransitionSetting | null }
-  | EffectAction;
+  | EffectAction
+  | TextAction;
 
 export type TimelineAction =
   | EditAction
   | { type: "removeMedia"; mediaId: string }
   /** Saqlangan loyihani ochish: tarix tozalanadi. */
-  | { type: "load"; tracks: TimelineTracks; effects?: EffectInstance[] }
+  | { type: "load"; tracks: TimelineTracks; effects?: EffectInstance[]; texts?: TextItem[] }
   | { type: "undo" }
   | { type: "redo" }
   /** Bir nechta amal ketma-ket, tarixda BITTA qadam (AI effekt rejasi): Ctrl+Z hammasini birga qaytaradi. */
@@ -65,7 +74,7 @@ export type TimelineAction =
 export const EMPTY_TRACKS: TimelineTracks = { video: [], audio1: [], audio2: [], audio3: [] };
 
 export function initialHistory(): TimelineHistory {
-  return { past: [], present: { tracks: EMPTY_TRACKS, effects: [] }, future: [] };
+  return { past: [], present: { tracks: EMPTY_TRACKS, effects: [], texts: [] }, future: [] };
 }
 
 export function findClip(tracks: TimelineTracks, clipId: string): { track: Track; index: number; clip: Clip } | null {
@@ -249,19 +258,43 @@ function applyEffect(effects: EffectInstance[], action: EffectAction): EffectIns
 }
 
 const isEffectAction = (action: TimelineAction): action is EffectAction => action.type.startsWith("effect");
+const isTextAction = (action: TimelineAction): action is TextAction => action.type.startsWith("text");
+
+/** Matn o'zgarishi: qiymatlar chegaraga keltiriladi, noto'g'ri bo'lsa — o'zgarishsiz. */
+function applyText(texts: TextItem[], action: TextAction): TextItem[] {
+  if (action.type === "textAdd") return [...texts, action.item];
+  const index = texts.findIndex((item) => item.id === action.id);
+  if (index < 0) return texts;
+  if (action.type === "textRemove") return texts.filter((item) => item.id !== action.id);
+  const old = texts[index];
+  const next: TextItem = { ...old, ...action.patch, id: old.id };
+  next.text = cleanText(next.text);
+  next.start = Math.max(0, next.start);
+  next.end = Math.max(next.start + TEXT_MIN_DURATION, next.end);
+  next.y = Math.min(TEXT_Y.max, Math.max(TEXT_Y.min, next.y));
+  next.size = Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, next.size));
+  if ((Object.keys(next) as (keyof TextItem)[]).every((key) => next[key] === old[key])) return texts;
+  const list = [...texts];
+  list[index] = next;
+  return list;
+}
 
 /** Bitta oddiy amalni hujjatga qo'llaydi. O'zgarish bo'lmasa, aynan o'sha obyektni qaytaradi. */
 function applyDoc(doc: EditorDoc, action: EditAction): EditorDoc {
+  if (isTextAction(action)) {
+    const texts = applyText(doc.texts, action);
+    return texts === doc.texts ? doc : { ...doc, texts };
+  }
   if (isEffectAction(action)) {
     const effects = applyEffect(doc.effects, action);
     return effects === doc.effects ? doc : { ...doc, effects };
   }
   const tracks = apply(doc.tracks, action);
-  return tracks === doc.tracks ? doc : { tracks, effects: syncEffects(doc.effects, action, tracks) };
+  return tracks === doc.tracks ? doc : { ...doc, tracks, effects: syncEffects(doc.effects, action, tracks) };
 }
 
 export function timelineReducer(state: TimelineHistory, action: TimelineAction): TimelineHistory {
-  if (action.type === "load") return { past: [], present: { tracks: action.tracks, effects: syncEffects(action.effects ?? [], action, action.tracks) }, future: [] };
+  if (action.type === "load") return { past: [], present: { tracks: action.tracks, effects: syncEffects(action.effects ?? [], action, action.tracks), texts: action.texts ?? [] }, future: [] };
   if (action.type === "undo") {
     if (state.past.length === 0) return state;
     return {
@@ -283,7 +316,7 @@ export function timelineReducer(state: TimelineHistory, action: TimelineAction):
     // aks holda "bekor qilish" mavjud bo'lmagan faylga ishora qiluvchi klipni qaytarib qo'yardi.
     const purge = (doc: EditorDoc): EditorDoc => {
       const tracks = apply(doc.tracks, action);
-      return tracks === doc.tracks ? doc : { tracks, effects: syncEffects(doc.effects, action, tracks) };
+      return tracks === doc.tracks ? doc : { ...doc, tracks, effects: syncEffects(doc.effects, action, tracks) };
     };
     return { past: state.past.map(purge), present: purge(state.present), future: state.future.map(purge) };
   }
@@ -291,7 +324,7 @@ export function timelineReducer(state: TimelineHistory, action: TimelineAction):
   const next = action.type === "batch" ? action.actions.reduce(applyDoc, state.present) : applyDoc(state.present, action);
   if (next === state.present) return state;
   // Slayderni surish: bir xil effekt parametrining ketma-ket o'zgarishi bitta qadam
-  const key = action.type === "effectParams" ? `params:${action.id}` : undefined;
+  const key = action.type === "effectParams" ? `params:${action.id}` : action.type === "textUpdate" ? `text:${action.id}` : undefined;
   if (key && key === state.lastKey) return { ...state, present: next, future: [] };
   return {
     past: [...state.past, state.present].slice(-HISTORY_LIMIT),

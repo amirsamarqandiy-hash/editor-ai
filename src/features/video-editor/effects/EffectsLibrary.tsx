@@ -4,6 +4,8 @@ import { useI18n } from "../../../i18n/i18n-context";
 import { CATEGORIES, EFFECTS, defaultParams, showcaseParams, formatEffectId, getEffect, localize, type ChainItem, type EffectCategory, type EffectDef } from "./catalog";
 import { EffectPreview } from "./preview/EffectPreview";
 import { SpeedCurve } from "./velocity/SpeedCurve";
+import { TextEffectPreview } from "./text/TextOverlay";
+import { isTextAnimation } from "./text/textTrack.ts";
 import { buildSpeed } from "./velocity/speedMath.ts";
 import type { EffectScope } from "./types";
 
@@ -75,6 +77,8 @@ export function EffectsLibrary({ selectedClipId, selectedClipLabel, selectedClip
                   <span className="ve-fx__tile">
                     {effect.category === "velocity" ? (
                       <SpeedCurve effectId={effect.id} className="ve-fx__thumb" />
+                    ) : isTextAnimation(effect.id) ? (
+                      <TextEffectPreview animation={effect.id} text="Aa Bb" size={0.2} className="ve-fx__thumb" />
                     ) : (
                       <EffectPreview
                         chain={effect.category === "transition" ? NO_CHAIN : [{ id: effect.id, params: showcaseParams(effect) }]}
@@ -133,6 +137,7 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
   const ready = effect.status === "ready";
   const velocity = effect.category === "velocity";
   const transition = effect.category === "transition";
+  const textAnimation = isTextAnimation(effect.id) ? effect.id : null;
   const chain = useMemo(() => [{ id: effect.id, params }], [effect.id, params]);
 
   function change(key: string, value: number) {
@@ -150,7 +155,11 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       closeLabel={t("common.close")}
       size="lg"
       footer={
-        ready ? (
+        ready && textAnimation !== null ? (
+          <Button variant="primary" icon="plus" onClick={() => onApply(params, { kind: "all" })}>
+            {t("text.addHere")}
+          </Button>
+        ) : ready ? (
           <>
             {!velocity && !transition && (
               <Button variant={trialActive ? "secondary" : "ghost"} icon="play" disabled={!hasTimeline} onClick={() => onTrial(trialActive ? null : { id: effect.id, params })}>
@@ -172,6 +181,8 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
       <div className="ve-fx__detail">
         {velocity ? (
           <SpeedCurve effectId={effect.id} points={buildSpeed(effect.id, params)?.points} detailed className="ve-fx__big" />
+        ) : textAnimation !== null ? (
+          <TextEffectPreview animation={textAnimation} text="EDITOR AI" size={0.16} className="ve-fx__big" />
         ) : (
           <EffectPreview
             chain={transition ? NO_CHAIN : chain}
@@ -195,8 +206,9 @@ function EffectDetail({ effect, onClose, trialActive, hasTimeline, selectedClipI
               <input type="range" min={param.min} max={param.max} step={param.step} value={params[param.key]} onChange={(event) => change(param.key, Number(event.target.value))} />
             </label>
           ))}
-        {ready && !hasTimeline && <p className="ve-fx__hint">{t("fx.needTimeline")}</p>}
-        {ready && hasTimeline && <p className="ve-fx__hint">{selectedClipId ? t("fx.clipHint", { name: selectedClipLabel ?? "" }) : t("fx.selectClipHint")}</p>}
+        {textAnimation !== null && <p className="ve-fx__hint">{t("text.hint")}</p>}
+        {ready && textAnimation === null && !hasTimeline && <p className="ve-fx__hint">{t("fx.needTimeline")}</p>}
+        {ready && textAnimation === null && hasTimeline && <p className="ve-fx__hint">{selectedClipId ? t("fx.clipHint", { name: selectedClipLabel ?? "" }) : t("fx.selectClipHint")}</p>}
         {velocity && <p className="ve-fx__hint">{t("fx.speedHint")}</p>}
         {transition && <p className="ve-fx__hint">{t("fx.transitionHint")}</p>}
       </div>

@@ -5,6 +5,8 @@ import { usePlaybackTime, usePlaying, type PlaybackStore } from "../timeline/pla
 import { findAt, formatTime, layoutTrack, type PlacedClip, sourceTimeAt, clipTransitionParts } from "../timeline/timelineMath";
 import { rateAt } from "../effects/velocity/speedMath.ts";
 import { subtitleAnchor } from "../subtitles/placement";
+import { TextOverlay } from "../effects/text/TextOverlay";
+import type { TextItem } from "../effects/text/textTrack.ts";
 import type { ChainItem } from "../effects/catalog";
 import { FxLayer } from "../effects/FxLayer";
 import { chainFor, type EffectInstance } from "../effects/types";
@@ -24,6 +26,8 @@ type PreviewPlayerProps = {
   effects: readonly EffectInstance[];
   /** "Videomda sinash": hali qo'llanmagan, faqat ko'rinishda butun videoga qo'yiladigan effekt. */
   trial?: ChainItem | null;
+  /** Matn yo'lagi (401–404). */
+  texts: readonly TextItem[];
 };
 
 /**
@@ -31,7 +35,7 @@ type PreviewPlayerProps = {
  * Bitta "soat" (vaqt) bor, video va audio elementlari unga moslashtiriladi.
  * Video hali yuklanmagan bo'lsa, soat kutib turadi — sakrab ketmaydi.
  */
-export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles, subtitleStyle, effects, trial }: PreviewPlayerProps) {
+export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceItem, onOpenImport, subtitles, subtitleStyle, effects, trial, texts }: PreviewPlayerProps) {
   const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRefs = useRef<(HTMLAudioElement | null)[]>([]);
@@ -185,6 +189,9 @@ export function PreviewPlayer({ tracks, mediaById, total, store, ratio, sourceIt
         <video ref={videoRef} playsInline preload="auto" className={cx(!activeVideo && "is-hidden", showFx && "is-under-fx")} />
         {showFx && activeVideo && <FxLayer video={videoRef} chain={fxChain} parts={fxParts} localTime={Math.max(0, time - activeVideo.start)} onUnavailable={onFxUnavailable} />}
         {!activeVideo && <span className="ve-screen__blank">{t("preview.noVideoHere")}</span>}
+        {texts.map((item) => (
+          <TextOverlay key={item.id} item={item} time={time} />
+        ))}
         {cue && (
           <span
             key={cue.id} // har yangi qatorda animatsiya qaytadan boshlanadi
