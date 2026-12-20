@@ -10,7 +10,7 @@ import { DURATION, FPS, SIZES, type Motion2dProps } from "./types";
 const DEFAULTS: Motion2dProps = {
   template: "kinetic",
   ratio: "9:16",
-  title: "EDITORA AI",
+  title: "EDITOR AI",
   subtitle: "",
   items: [],
   accent: "#c8102e",

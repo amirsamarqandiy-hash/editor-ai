@@ -1,5 +1,5 @@
 /*
- * EDITORA Effects Library — effektlar katalogi (yagona manba).
+ * EDITOR AI Effects Library — effektlar katalogi (yagona manba).
  *
  * Qoidalar:
  *  - Har bir effektning ID raqami DOIMIY. Yangi effekt yangi raqam oladi, eskisi hech qachon o'zgarmaydi.

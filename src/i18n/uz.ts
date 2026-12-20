@@ -1,6 +1,6 @@
 /* O'zbek tili — asosiy til. Yangi matn qo'shilsa, en.ts ga ham qo'shilishi shart (TypeScript tekshiradi). */
 export const uz = {
-  "app.name": "EDITORA AI",
+  "app.name": "EDITOR AI",
   "app.tagline": "AI video studiya",
 
   "nav.main": "Asosiy menyu",
@@ -128,7 +128,7 @@ export const uz = {
   "lang.en": "English",
 
   "ds.title": "Dizayn tizimi",
-  "ds.subtitle": "EDITORA AI'ning barcha bo'limlarida ishlatiladigan umumiy komponentlar.",
+  "ds.subtitle": "EDITOR AI'ning barcha bo'limlarida ishlatiladigan umumiy komponentlar.",
   "ds.colors": "Ranglar",
   "ds.typography": "Shriftlar",
   "ds.buttons": "Tugmalar",
@@ -366,7 +366,7 @@ export const uz = {
   "motion.template.productDesc": "Mahsulot rasmi rangli doira oldida to'liq aylanadi, pastda nom va shior. Do'kon reklamasi uchun.",
   "motion.template.text": "Matnli reklama",
   "motion.template.textDesc": "Katta sarlavha va shior chiziq bilan birma-bir paydo bo'ladi. Reels va Stories uchun.",
-  "motion.sample.logoHeadline": "EDITORA",
+  "motion.sample.logoHeadline": "EDITOR AI",
   "motion.sample.logoSubtitle": "AI video studiyasi",
   "motion.sample.productHeadline": "Yangi mahsulot",
   "motion.sample.productSubtitle": "-30%",

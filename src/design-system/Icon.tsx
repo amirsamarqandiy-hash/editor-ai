@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 
 /*
- * EDITORA AI ikonalari. Tashqi kutubxonasiz, 24x24 chiziqli SVG.
+ * EDITOR AI ikonalari. Tashqi kutubxonasiz, 24x24 chiziqli SVG.
  * Rangi `currentColor` orqali matn rangidan olinadi.
  */
 const paths = {

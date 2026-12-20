@@ -2,7 +2,7 @@ import type { TranslationKey } from "./uz";
 
 /* English. Every key from uz.ts must exist here — TypeScript reports a missing one. */
 export const en: Record<TranslationKey, string> = {
-  "app.name": "EDITORA AI",
+  "app.name": "EDITOR AI",
   "app.tagline": "AI video studio",
 
   "nav.main": "Main menu",
@@ -131,7 +131,7 @@ export const en: Record<TranslationKey, string> = {
   "lang.en": "English",
 
   "ds.title": "Design system",
-  "ds.subtitle": "Shared components used across every part of EDITORA AI.",
+  "ds.subtitle": "Shared components used across every part of EDITOR AI.",
   "ds.colors": "Colors",
   "ds.typography": "Typography",
   "ds.buttons": "Buttons",
@@ -369,7 +369,7 @@ export const en: Record<TranslationKey, string> = {
   "motion.template.productDesc": "The product image makes a full turn in front of a colored disc, with the name and tagline below. For shop ads.",
   "motion.template.text": "Text promo",
   "motion.template.textDesc": "A big headline and tagline pop in with a line between them. For Reels and Stories.",
-  "motion.sample.logoHeadline": "EDITORA",
+  "motion.sample.logoHeadline": "EDITOR AI",
   "motion.sample.logoSubtitle": "AI video studio",
   "motion.sample.productHeadline": "New product",
   "motion.sample.productSubtitle": "-30%",

@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-/** EDITORA AI belgisi va nomi. `compact` bo'lsa, faqat belgi. */
+/** EDITOR AI belgisi va nomi. `compact` bo'lsa, faqat belgi. */
 export function Logo({ compact = false, size = 34 }: { compact?: boolean; size?: number }) {
   const gradientId = useId();
   return (
@@ -18,7 +18,7 @@ export function Logo({ compact = false, size = 34 }: { compact?: boolean; size?:
       </svg>
       {!compact && (
         <span className="ds-logo__text">
-          EDITORA<span className="ds-logo__ai"> AI</span>
+          EDITOR<span className="ds-logo__ai"> AI</span>
         </span>
       )}
     </span>

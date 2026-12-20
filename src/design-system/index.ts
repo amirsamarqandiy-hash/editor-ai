@@ -1,4 +1,4 @@
-/* EDITORA AI dizayn tizimi — barcha umumiy komponentlar shu yerdan import qilinadi. */
+/* EDITOR AI dizayn tizimi — barcha umumiy komponentlar shu yerdan import qilinadi. */
 import "./components.css";
 
 export { Icon, type IconName } from "./Icon";
