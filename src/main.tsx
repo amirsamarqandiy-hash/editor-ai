@@ -9,3 +9,8 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// Telefonda ilova sifatida o'rnatish uchun (keshsiz service worker)
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+}

@@ -1,3 +1,4 @@
+import { setDefaultResultOrder } from 'node:dns'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { aiApi } from './server/aiApi.ts'
@@ -32,6 +33,10 @@ function localServices(): Plugin {
     },
   }
 }
+
+// "localhost" IPv4 (127.0.0.1) ga bog'lansin: telefon kabel orqali (adb reverse) shu manzilga ulanadi.
+// Server baribir faqat shu kompyuterga ochiq qoladi.
+setDefaultResultOrder('ipv4first')
 
 // https://vite.dev/config/
 export default defineConfig({
