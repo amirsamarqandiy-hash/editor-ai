@@ -6,7 +6,7 @@ const CONSOLE_URL = "https://www.runpod.io/console/user/settings";
 const BILLING_URL = "https://www.runpod.io/console/user/billing";
 const HEADERS = { "x-editora": "1", "content-type": "application/json" };
 
-type GpuInfo = { configured: boolean; endpointId: string; timeoutMinutes: number };
+type GpuInfo = { configured: boolean; hasKey?: boolean; endpointId: string; timeoutMinutes: number };
 
 async function load(): Promise<GpuInfo | null> {
   try {
@@ -79,6 +79,23 @@ export function GpuSettings({ onSaved, bare = false }: { onSaved?: () => void; b
     }
   }
 
+  /** Faqat saqlangan kalitni o'chiradi: endpoint ID va vaqt chegarasi joyida qoladi. */
+  async function clearKey() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/render/gpu", { method: "PUT", headers: HEADERS, body: JSON.stringify({ apiKey: "" }) });
+      if (!response.ok) throw new Error();
+      apply((await response.json()) as GpuInfo);
+      setKey("");
+      toast.show({ title: t("settings.gpu.keyCleared"), tone: "info" });
+      onSaved?.();
+    } catch {
+      setOffline(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     setBusy(true);
     try {
@@ -108,8 +125,8 @@ export function GpuSettings({ onSaved, bare = false }: { onSaved?: () => void; b
           spellCheck={false}
           value={key}
           onChange={(event) => setKey(event.target.value)}
-          placeholder={info?.configured ? "••••••••••••" : ""}
-          hint={t("settings.gpu.keyHint")}
+          placeholder={info?.hasKey ? t("settings.gpu.keySavedPlaceholder") : ""}
+          hint={info?.hasKey ? t("settings.gpu.keyReplaceHint") : t("settings.gpu.keyHint")}
           error={errors.key}
         />
         <div className="ai-settings__grid">
@@ -128,6 +145,11 @@ export function GpuSettings({ onSaved, bare = false }: { onSaved?: () => void; b
           <Button variant="primary" onClick={() => void save()} disabled={busy || offline}>
             {t("settings.gpu.save")}
           </Button>
+          {info?.hasKey && (
+            <Button variant="ghost" onClick={() => void clearKey()} disabled={busy}>
+              {t("settings.gpu.clearKey")}
+            </Button>
+          )}
           {info?.configured && (
             <Button variant="ghost" onClick={() => void remove()} disabled={busy}>
               {t("settings.gpu.remove")}

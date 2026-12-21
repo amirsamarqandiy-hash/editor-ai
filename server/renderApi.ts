@@ -236,7 +236,7 @@ async function saveGpu(config: GpuConfig) {
 }
 
 const gpuReady = (config: GpuConfig) => Boolean(config.apiKey && config.endpointId);
-const publicGpu = (config: GpuConfig) => ({ configured: gpuReady(config), endpointId: config.endpointId ?? "", timeoutMinutes: config.timeoutMinutes });
+const publicGpu = (config: GpuConfig) => ({ configured: gpuReady(config), hasKey: Boolean(config.apiKey), endpointId: config.endpointId ?? "", timeoutMinutes: config.timeoutMinutes });
 
 async function runpod<T>(config: GpuConfig, path: string, body?: unknown): Promise<T> {
   let response: Response;
@@ -444,7 +444,10 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string) {
     if (req.method === "PUT") {
       const data = await readJson(req, 4 * 1024);
       const config = await loadGpu();
-      if (data.apiKey !== undefined) {
+      if (data.apiKey === "") {
+        // Faqat kalitni o'chirish (endpoint va vaqt chegarasi qoladi)
+        delete config.apiKey;
+      } else if (data.apiKey !== undefined) {
         if (typeof data.apiKey !== "string" || !/^[A-Za-z0-9_-]{16,200}$/.test(data.apiKey.trim())) throw new ApiError(400, "bad-key-format");
         config.apiKey = data.apiKey.trim();
       }
