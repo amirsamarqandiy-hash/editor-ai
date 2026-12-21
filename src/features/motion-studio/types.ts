@@ -4,7 +4,8 @@
  * Haqiqiy Blender render: sinov — 5-bosqich, ilovaga ulanish — 9-bosqich.
  */
 
-export type TemplateId = "logo-reveal" | "product-spin" | "text-promo" | "video-fx";
+/** "image-3d" va "video-fx" — asosiy rejimlar (foydalanuvchi faylidan video). Qolganlari eski loyihalar uchun saqlangan. */
+export type TemplateId = "logo-reveal" | "product-spin" | "text-promo" | "video-fx" | "image-3d" | "story";
 
 export type MotionRatio = "16:9" | "9:16" | "1:1";
 export const MOTION_RATIOS: MotionRatio[] = ["16:9", "9:16", "1:1"];
@@ -12,8 +13,10 @@ export const MOTION_RATIOS: MotionRatio[] = ["16:9", "9:16", "1:1"];
 export type Material = "matte" | "glossy" | "metal";
 export const MATERIALS: Material[] = ["matte", "glossy", "metal"];
 
-export type CameraMove = "static" | "push" | "orbit";
-export const CAMERA_MOVES: CameraMove[] = ["static", "push", "orbit"];
+export type CameraMove = "static" | "push" | "orbit" | "tilt" | "float";
+export const CAMERA_MOVES: CameraMove[] = ["static", "push", "orbit", "tilt", "float"];
+/** Rasm rejimidagi harakat turlari (tartib — interfeysda ko'rinish tartibi). */
+export const IMAGE_MOVES: CameraMove[] = ["push", "tilt", "float", "orbit", "static"];
 
 export type RenderResolution = "360p" | "720p" | "1080p" | "2160p";
 export const RENDER_RESOLUTIONS: RenderResolution[] = ["360p", "720p", "1080p", "2160p"];

@@ -64,8 +64,8 @@ type Job = {
   compose?: { width: number; height: number; fps: number; duration: number };
 };
 
-const TEMPLATES = ["logo-reveal", "product-spin", "text-promo", "video-fx"];
-const CAMERAS = ["static", "push", "orbit"];
+const TEMPLATES = ["logo-reveal", "product-spin", "text-promo", "video-fx", "image-3d", "story"];
+const CAMERAS = ["static", "push", "orbit", "tilt", "float"];
 const MATERIALS = ["matte", "glossy", "metal"];
 const RATIOS = ["16:9", "9:16", "1:1"];
 const RESOLUTIONS = ["360p", "720p", "1080p", "2160p"];
@@ -118,10 +118,13 @@ function parseSpec(data: Record<string, unknown>, job: Job) {
   const template = oneOf(data.template, TEMPLATES);
   if (template === "product-spin" && !job.images.has("product")) throw new ApiError(400, "product-required");
   if (template === "video-fx" && !job.video) throw new ApiError(400, "video-required");
+  if ((template === "image-3d" || template === "story") && !job.images.has("product")) throw new ApiError(400, "image-required");
+  // Rasm va video rejimida matn ixtiyoriy: foydalanuvchi yozmasa, videoda matn bo'lmaydi
+  const optionalText = template === "image-3d" || template === "story" || template === "video-fx";
   return {
     template,
     camera: oneOf(data.camera, CAMERAS),
-    headline: text(data.headline, 40, true),
+    headline: text(data.headline, 40, !optionalText),
     subtitle: text(data.subtitle, 50, false),
     colors: cleanColors,
     material: oneOf(data.material, MATERIALS),

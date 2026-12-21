@@ -517,3 +517,43 @@
 .gpu-steps a.ds-btn {
   text-decoration: none;
 }
+
+/* Manba: rasm yoki video (shablonlar o'rniga) */
+.ms-sources {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ms-source {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+
+.ms-source.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ms-source__main {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ms-source__main .ms-asset__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}

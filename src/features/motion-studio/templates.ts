@@ -9,12 +9,34 @@ export type MotionTemplate = {
   slots: AssetSlot[];
   /** Shablon foydalanuvchi videosi ustiga effekt qo'yadi. */
   usesVideo?: boolean;
+  /** Foydalanuvchi rasmining o'zi 3D harakatlanadi (bezaksiz). */
+  usesImage?: boolean;
   headlineKey: TranslationKey;
   subtitleKey: TranslationKey;
   defaults: Pick<MotionSettings, "duration" | "ratio" | "camera" | "material">;
 };
 
 export const TEMPLATES: MotionTemplate[] = [
+  {
+    id: "story",
+    nameKey: "motion.template.story",
+    descKey: "motion.template.storyDesc",
+    slots: ["product"],
+    usesImage: true,
+    headlineKey: "motion.sample.imageHeadline",
+    subtitleKey: "motion.sample.imageSubtitle",
+    defaults: { duration: 10, ratio: "9:16", camera: "static", material: "glossy" },
+  },
+  {
+    id: "image-3d",
+    nameKey: "motion.template.image",
+    descKey: "motion.template.imageDesc",
+    slots: ["product"],
+    usesImage: true,
+    headlineKey: "motion.sample.imageHeadline",
+    subtitleKey: "motion.sample.imageSubtitle",
+    defaults: { duration: 6, ratio: "16:9", camera: "tilt", material: "glossy" },
+  },
   {
     id: "logo-reveal",
     nameKey: "motion.template.logo",
@@ -69,7 +91,7 @@ export const COLOR_PRESETS: ColorPreset[] = [
 
 type Translate = (key: TranslationKey) => string;
 
-export function initialSettings(t: Translate, id: TemplateId = "logo-reveal"): MotionSettings {
+export function initialSettings(t: Translate, id: TemplateId = "story"): MotionSettings {
   const template = getTemplate(id);
   return {
     template: id,

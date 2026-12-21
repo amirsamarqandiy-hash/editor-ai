@@ -4,10 +4,10 @@ import { useI18n } from "../../../i18n/i18n-context";
 import type { TranslationKey } from "../../../i18n/uz";
 import { formatBytes } from "../../video-editor/media/validateFile";
 import { IMAGE_ACCEPT } from "../assets/useImageAssets";
-import { VIDEO_ACCEPT } from "../assets/useVideoAsset";
 import { COLOR_PRESETS, getTemplate } from "../templates";
 import {
   CAMERA_MOVES,
+  IMAGE_MOVES,
   DURATION_MAX,
   DURATION_MIN,
   MATERIALS,
@@ -16,11 +16,9 @@ import {
   type ImageAsset,
   type MotionColors,
   type MotionSettings,
-  type VideoAsset,
 } from "../types";
 
 type AssetsState = Record<AssetSlot, { asset?: ImageAsset; loading: boolean; errorKey?: TranslationKey }>;
-type VideoState = { asset?: VideoAsset; loading: boolean; errorKey?: TranslationKey };
 
 type Props = {
   settings: MotionSettings;
@@ -28,9 +26,10 @@ type Props = {
   assets: AssetsState;
   onPickAsset: (slot: AssetSlot, file: File) => void;
   onClearAsset: (slot: AssetSlot) => void;
-  video: VideoState;
-  onPickVideo: (file: File) => void;
-  onClearVideo: () => void;
+  /** Yuklangan video davomiyligi (soniya): "Videoga effekt" da davomiylik undan oshmaydi. */
+  videoDuration?: number;
+  /** Rasm rejimida uslubni almashtirish: "Hikoya" (ko'p sahnali) yoki oddiy 3D harakat. */
+  onTemplate: (id: "story" | "image-3d") => void;
 };
 
 type SegmentedProps<T extends string> = {
@@ -114,53 +113,6 @@ function AssetField({ slot, state, onPick, onClear }: { slot: AssetSlot; state: 
   );
 }
 
-function VideoField({ state, onPick, onClear }: { state: VideoState; onPick: (file: File) => void; onClear: () => void }) {
-  const { t } = useI18n();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { asset, loading, errorKey } = state;
-
-  return (
-    <div className="ms-asset">
-      <input
-        ref={inputRef}
-        type="file"
-        accept={VIDEO_ACCEPT}
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) onPick(file);
-          event.target.value = "";
-        }}
-      />
-      <div className={cx("ms-asset__thumb", !asset && "is-empty")}>
-        {loading ? <Spinner size={18} /> : <Icon name={asset ? "film" : "upload"} size={20} />}
-      </div>
-      <div className="ms-asset__text">
-        <span className="ms-asset__label">{t("motion.asset.video")}</span>
-        {asset ? (
-          <span className="ms-asset__meta" title={asset.name}>
-            {asset.name} · {asset.width}×{asset.height} · {t("motion.seconds", { n: Math.round(asset.duration * 10) / 10 })} · {formatBytes(asset.size)}
-          </span>
-        ) : (
-          <span className="ms-asset__meta">{loading ? t("motion.asset.loading") : t("motion.asset.videoHint")}</span>
-        )}
-        {errorKey && (
-          <span className="ms-asset__error" role="alert">
-            {t(errorKey)}
-            {asset && ` ${t("motion.asset.keptOldVideo")}`}
-          </span>
-        )}
-      </div>
-      <div className="ms-asset__actions">
-        <Button size="sm" icon="upload" onClick={() => inputRef.current?.click()} disabled={loading}>
-          {asset ? t("motion.asset.replace") : t("motion.asset.upload")}
-        </Button>
-        {asset && <IconButton icon="trash" size="sm" label={t("motion.asset.removeVideo")} onClick={onClear} />}
-      </div>
-    </div>
-  );
-}
-
 const COLOR_FIELDS: Array<{ key: keyof MotionColors; labelKey: TranslationKey }> = [
   { key: "background", labelKey: "motion.color.background" },
   { key: "primary", labelKey: "motion.color.primary" },
@@ -168,11 +120,13 @@ const COLOR_FIELDS: Array<{ key: keyof MotionColors; labelKey: TranslationKey }>
   { key: "text", labelKey: "motion.color.text" },
 ];
 
-export function SettingsPanel({ settings, onChange, assets, onPickAsset, onClearAsset, video, onPickVideo, onClearVideo }: Props) {
+export function SettingsPanel({ settings, onChange, assets, onPickAsset, onClearAsset, videoDuration, onTemplate }: Props) {
   const { t } = useI18n();
   const template = getTemplate(settings.template);
   // Video ustiga effektda davomiylik videodan uzun bo'lolmaydi
-  const durationMax = template.usesVideo && video.asset ? Math.max(1, Math.min(DURATION_MAX, Math.floor(video.asset.duration))) : DURATION_MAX;
+  const durationMax = template.usesVideo && videoDuration ? Math.max(1, Math.min(DURATION_MAX, Math.floor(videoDuration))) : DURATION_MAX;
+  // Rasm va video rejimida matn ixtiyoriy
+  const ownFile = Boolean(template.usesImage || template.usesVideo);
   const durationMin = Math.min(DURATION_MIN, durationMax);
   const activePreset = COLOR_PRESETS.find((preset) => COLOR_FIELDS.every(({ key }) => preset.colors[key] === settings.colors[key]));
 
@@ -184,6 +138,7 @@ export function SettingsPanel({ settings, onChange, assets, onPickAsset, onClear
       </h2>
 
       <h3 className="ms-section">{t("motion.section.text")}</h3>
+      {ownFile && <p className="ms-muted">{t("motion.textOptional")}</p>}
       <Input
         label={t("motion.headline")}
         value={settings.headline}
@@ -198,19 +153,16 @@ export function SettingsPanel({ settings, onChange, assets, onPickAsset, onClear
         onChange={(event) => onChange({ subtitle: event.target.value })}
       />
 
-      {template.usesVideo && (
+      {/* Rasm rejimida rasm "Manba" panelida yuklanadi */}
+      {!template.usesImage && (
         <>
-          <h3 className="ms-section">{t("motion.section.video")}</h3>
-          <VideoField state={video} onPick={onPickVideo} onClear={onClearVideo} />
-          <p className="ms-muted">{t("motion.asset.videoNote")}</p>
+          <h3 className="ms-section">{t("motion.section.images")}</h3>
+          {template.slots.map((slot) => (
+            <AssetField key={slot} slot={slot} state={assets[slot]} onPick={(file) => onPickAsset(slot, file)} onClear={() => onClearAsset(slot)} />
+          ))}
+          <p className="ms-muted">{t("motion.asset.localNote")}</p>
         </>
       )}
-
-      <h3 className="ms-section">{t("motion.section.images")}</h3>
-      {template.slots.map((slot) => (
-        <AssetField key={slot} slot={slot} state={assets[slot]} onPick={(file) => onPickAsset(slot, file)} onClear={() => onClearAsset(slot)} />
-      ))}
-      <p className="ms-muted">{t("motion.asset.localNote")}</p>
 
       <h3 className="ms-section">{t("motion.section.colors")}</h3>
       <div className="ms-presets" role="radiogroup" aria-label={t("motion.palettes")}>
@@ -242,7 +194,26 @@ export function SettingsPanel({ settings, onChange, assets, onPickAsset, onClear
 
       <h3 className="ms-section">{t("motion.section.motion")}</h3>
       {/* Video ustiga effektda material va kamera ishlatilmaydi: ko'rsatmaymiz */}
-      {!template.usesVideo && (
+      {template.usesImage && (
+        <Segmented
+          label={t("motion.styleLabel")}
+          value={settings.template === "story" ? "story" : "image-3d"}
+          options={[
+            { value: "story", label: t("motion.template.story") },
+            { value: "image-3d", label: t("motion.template.image") },
+          ]}
+          onChange={onTemplate}
+        />
+      )}
+      {settings.template === "image-3d" && (
+        <Segmented
+          label={t("motion.moveLabel")}
+          value={settings.camera}
+          options={IMAGE_MOVES.map((value) => ({ value, label: t(`motion.camera.${value}`) }))}
+          onChange={(camera) => onChange({ camera })}
+        />
+      )}
+      {!ownFile && (
         <>
           <Segmented
             label={t("motion.material")}

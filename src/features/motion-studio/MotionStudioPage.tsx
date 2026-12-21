@@ -15,11 +15,11 @@ import { useBlenderRender, type RenderTarget } from "./render/useBlenderRender";
 import { GpuPaymentDialog } from "./components/GpuPaymentDialog";
 import { RenderDialog } from "./components/RenderDialog";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { TemplatePicker } from "./components/TemplatePicker";
+import { SourcePanel, type SourceMode } from "./components/SourcePanel";
 import type { FrameAssets } from "./preview/drawFrame";
 import { useMotionProject, type LoadedMotionProject } from "./project/useMotionProject";
 import { getTemplate, initialSettings, switchTemplate } from "./templates";
-import type { MotionRatio, MotionSettings, RenderSettings } from "./types";
+import type { MotionRatio, MotionSettings, RenderSettings, TemplateId } from "./types";
 import "./motion-studio.css";
 
 /*
@@ -28,7 +28,7 @@ import "./motion-studio.css";
  * Loyiha shu kompyuterdagi lokal serverga saqlanadi (7-bosqich). AI orqali yaratish 10-bosqichda.
  */
 
-type MobileTab = "templates" | "settings" | "ai";
+type MobileTab = "source" | "settings" | "ai";
 
 export function MotionStudioPage() {
   const { t } = useI18n();
@@ -38,7 +38,7 @@ export function MotionStudioPage() {
   const [projectName, setProjectName] = useState("");
   const [renderOpen, setRenderOpen] = useState(false);
   const [gpuOpen, setGpuOpen] = useState(false);
-  const [mobileTab, setMobileTab] = useState<MobileTab>("templates");
+  const [mobileTab, setMobileTab] = useState<MobileTab>("source");
   const images = useImageAssets();
   const video = useVideoAsset();
   const renderer = useBlenderRender();
@@ -97,7 +97,15 @@ export function MotionStudioPage() {
   );
 
   // Yangi video: nisbat videoning o'ziga moslanadi, davomiylik videodan oshmaydi
+  // Manba: rasm → rasmning o'zi 3D harakatlanadi; video → video ustiga effekt
+  const mode: SourceMode = settings.template === "video-fx" ? "video" : "image";
+  const selectTemplate = (id: TemplateId) => setSettings((prev) => (prev.template === id ? prev : switchTemplate(prev, id, t)));
+  const pickImage = (file: File) => {
+    if (!template.usesImage) selectTemplate("story");
+    void images.setFile("product", file);
+  };
   const pickVideo = async (file: File) => {
+    selectTemplate("video-fx");
     const loaded = await video.setFile(file);
     if (!loaded) return;
     const { width, height, duration } = loaded;
@@ -108,7 +116,18 @@ export function MotionStudioPage() {
 
   const update = (patch: Partial<MotionSettings>) => setSettings((prev) => ({ ...prev, ...patch }));
 
-  const templates = <TemplatePicker value={settings.template} colors={settings.colors} onChange={(id) => setSettings((prev) => switchTemplate(prev, id, t))} />;
+  const source = (
+    <SourcePanel
+      mode={mode}
+      image={images.state.product}
+      video={video.state}
+      onPickImage={pickImage}
+      onPickVideo={(file) => void pickVideo(file)}
+      onClearImage={() => images.clear("product")}
+      onClearVideo={video.clear}
+      onModeChange={(next) => selectTemplate(next === "video" ? "video-fx" : "story")}
+    />
+  );
   const preview = <MotionPreview settings={settings} assets={frameAssets} />;
   const settingsPanel = (
     <SettingsPanel
@@ -117,9 +136,8 @@ export function MotionStudioPage() {
       assets={images.state}
       onPickAsset={images.setFile}
       onClearAsset={images.clear}
-      video={video.state}
-      onPickVideo={(file) => void pickVideo(file)}
-      onClearVideo={video.clear}
+      videoDuration={video.state.asset?.duration}
+      onTemplate={selectTemplate}
     />
   );
   // AI o'zgartirishi: avvalgi holat saqlanadi, "Qaytarish" bilan tiklanadi
@@ -144,15 +162,15 @@ export function MotionStudioPage() {
     />
   ) : (
     <AiPanel
-      suggestions={["motion.ai.suggestion.logo", "motion.ai.suggestion.product", "motion.ai.suggestion.sale"]}
+      suggestions={["motion.ai.suggestion.image3d", "motion.ai.suggestion.imageFloat", "motion.ai.suggestion.videoFx"]}
       subtitleKey="motion.ai.subtitle"
       noticeKey="motion.ai.notConnected"
       replyKey="motion.ai.reply"
     />
   );
 
-  const mobileTabs: Array<{ id: MobileTab; label: string; icon: "template" | "settings" | "sparkles" }> = [
-    { id: "templates", label: t("motion.tab.templates"), icon: "template" },
+  const mobileTabs: Array<{ id: MobileTab; label: string; icon: "upload" | "settings" | "sparkles" }> = [
+    { id: "source", label: t("motion.tab.source"), icon: "upload" },
     { id: "settings", label: t("motion.tab.settings"), icon: "settings" },
     { id: "ai", label: t("editor.tab.ai"), icon: "sparkles" },
   ];
@@ -228,14 +246,14 @@ export function MotionStudioPage() {
             ))}
           </div>
           <div className="ms-mobile__panel" id="ms-mobile-panel" role="tabpanel" aria-labelledby={`ms-tab-${mobileTab}`}>
-            {mobileTab === "templates" && templates}
+            {mobileTab === "source" && source}
             {mobileTab === "settings" && settingsPanel}
             {mobileTab === "ai" && ai}
           </div>
         </div>
       ) : (
         <div className="ms-workspace">
-          <div className="ms-col ms-col--left">{templates}</div>
+          <div className="ms-col ms-col--left">{source}</div>
           <div className="ms-col ms-col--center">
             {preview}
             {ai}
@@ -252,6 +270,8 @@ export function MotionStudioPage() {
         onChange={setRenderSettings}
         renderer={renderer}
         missingProduct={settings.template === "product-spin" && !images.state.product.asset}
+        missingImage={Boolean(template.usesImage) && !images.state.product.asset}
+        headlineOptional={Boolean(template.usesImage || template.usesVideo)}
         missingVideo={Boolean(template.usesVideo) && !video.state.asset}
         videoTemplate={Boolean(template.usesVideo)}
         target={renderTarget}

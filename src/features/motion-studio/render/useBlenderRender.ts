@@ -46,6 +46,7 @@ const ERRORS: Record<string, TranslationKey> = {
   "gpu-unreachable": "motion.render.error.gpuNet",
   "gpu-failed": "motion.render.error.gpuFailed",
   "video-required": "motion.render.needVideo",
+  "image-required": "motion.render.needImage",
   "video-local-only": "motion.render.error.videoLocal",
   "bad-video": "motion.render.error.video",
   "video-too-large": "motion.asset.errorVideoSize",
@@ -118,7 +119,7 @@ export function useBlenderRender() {
         const { id } = await request<{ id: string }>("/jobs", { method: "POST", headers: json, body: JSON.stringify({ target }), signal });
         jobId.current = id;
 
-        const uses = motion.template === "product-spin" ? { logo, product } : { logo };
+        const uses = motion.template === "product-spin" ? { logo, product } : motion.template === "image-3d" || motion.template === "story" ? { product } : { logo };
         for (const [slot, asset] of Object.entries(uses)) {
           if (!asset) continue;
           await request(`/jobs/${id}/images/${slot}`, { method: "PUT", headers: HEADERS, body: await toPng(asset), signal });

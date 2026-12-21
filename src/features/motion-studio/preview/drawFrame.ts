@@ -560,11 +560,268 @@ function drawVideoFx(ctx: CanvasRenderingContext2D, s: MotionSettings, assets: F
   }
 }
 
+/** Rasmni kadrga to'ldirib (qirqib) chizadi. */
+function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, w: number, h: number, scale = 1) {
+  const k = Math.max(w / image.naturalWidth, h / image.naturalHeight) * scale;
+  const iw = image.naturalWidth * k;
+  const ih = image.naturalHeight * k;
+  ctx.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih);
+}
+
+/** "Rasmdan 3D video": rasmning o'zi harakatlanadi (Blender sahnasining taxminiy 2D ko'rinishi). */
+function drawImage3d(ctx: CanvasRenderingContext2D, s: MotionSettings, assets: FrameAssets, w: number, h: number, p: number, duration: number) {
+  const u = Math.min(w, h);
+  const image = assets.product;
+  ctx.fillStyle = "#050506";
+  ctx.fillRect(0, 0, w, h);
+  if (!image) {
+    // Rasm hali yuklanmagan: belgi va qisqa yozuv
+    ctx.save();
+    ctx.strokeStyle = "rgb(255 255 255 / 0.2)";
+    ctx.lineWidth = u * 0.008;
+    ctx.setLineDash([u * 0.03, u * 0.02]);
+    roundRect(ctx, w * 0.3, h * 0.25, w * 0.4, h * 0.5, u * 0.03);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  // Orqa fon: shu rasm, qorong'i va xira
+  ctx.save();
+  ctx.filter = `blur(${Math.round(u * 0.04)}px) brightness(0.3)`;
+  drawCover(ctx, image, w, h, 1.15);
+  ctx.restore();
+
+  const fit = Math.min((w * 0.74) / image.naturalWidth, (h * 0.74) / image.naturalHeight);
+  const pw = image.naturalWidth * fit;
+  const ph = image.naturalHeight * fit;
+  const ease = easeInOutCubic(p);
+  let scale = 1;
+  let yaw = 0;
+  let pitch = 0;
+  let lift = 0;
+  if (s.camera === "push") {
+    scale = 1 + 0.25 * ease;
+    yaw = (-2 + 4 * ease) * (Math.PI / 180);
+  } else if (s.camera === "tilt") {
+    yaw = (-20 + 40 * ease) * (Math.PI / 180);
+    pitch = (8 - 13 * ease) * (Math.PI / 180);
+  } else if (s.camera === "orbit") {
+    yaw = (-38 + 76 * ease) * (Math.PI / 180);
+  } else if (s.camera === "float") {
+    const phase = (p * duration * 30) / Math.max(1, 30 * 0.75) * 0.9;
+    lift = Math.sin(phase) * u * 0.02;
+    yaw = Math.sin(phase * 0.7) * 6 * (Math.PI / 180);
+    pitch = Math.sin(phase + 1.2) * 4 * (Math.PI / 180);
+  }
+  // 3D burilish taxminan: kenglik cos(yaw), balandlik cos(pitch), biroz qiyshayish
+  const sx = Math.cos(yaw) * scale;
+  const sy = Math.cos(pitch) * scale;
+  ctx.save();
+  ctx.translate(w / 2, h / 2 - lift);
+  ctx.transform(sx, Math.sin(yaw) * 0.12, 0, sy, 0, 0);
+  ctx.fillStyle = "rgb(0 0 0 / 0.55)";
+  ctx.fillRect(-pw / 2 + pw * 0.035, -ph / 2 + ph * 0.045, pw, ph);
+  ctx.fillStyle = "rgb(255 255 255 / 0.18)";
+  ctx.fillRect(-pw / 2 - u * 0.006, -ph / 2 - u * 0.006, pw + u * 0.012, ph + u * 0.012);
+  ctx.drawImage(image, -pw / 2, -ph / 2, pw, ph);
+  // Yorug'lik nuri
+  const sweep = range(p, 0.35, 0.7);
+  if (sweep > 0 && sweep < 1) {
+    const x = -pw * 0.8 + sweep * pw * 1.6;
+    const gradient = ctx.createLinearGradient(x - pw * 0.15, 0, x + pw * 0.15, 0);
+    gradient.addColorStop(0, "rgb(255 255 255 / 0)");
+    gradient.addColorStop(0.5, "rgb(255 255 255 / 0.22)");
+    gradient.addColorStop(1, "rgb(255 255 255 / 0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  ctx.restore();
+
+  // Matn faqat foydalanuvchi yozgan bo'lsa
+  const titleK = range(p, 0.15, 0.3);
+  if (titleK > 0 && s.headline.trim()) {
+    ctx.save();
+    const size = fitFont(ctx, s.headline, w * 0.85, u * 0.08, 800);
+    ctx.globalAlpha = clamp01(titleK * 2);
+    ctx.font = `800 ${size}px ${FONT}`;
+    ctx.fillStyle = s.colors.text;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(s.headline, w / 2, h * 0.9 + (1 - titleK) * u * 0.03);
+    ctx.restore();
+  }
+  const subK = range(p, 0.25, 0.4);
+  if (subK > 0 && s.subtitle.trim()) {
+    ctx.save();
+    const size = fitFont(ctx, s.subtitle, w * 0.85, u * 0.045, 600);
+    ctx.globalAlpha = clamp01(subK * 2);
+    ctx.font = `600 ${size}px ${FONT}`;
+    ctx.fillStyle = s.colors.accent;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(s.subtitle, w / 2, h * 0.97);
+    ctx.restore();
+  }
+
+  // Boshida va oxirida qoradan ochilish
+  const fade = Math.max(1 - range(p, 0, 0.08), range(p, 0.93, 1));
+  if (fade > 0) {
+    ctx.fillStyle = `rgb(0 0 0 / ${fade})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+/** Shisha karta: rasm + yorug' ramka (Hikoya ko'rinishi uchun). */
+function drawCard(ctx: CanvasRenderingContext2D, image: HTMLImageElement, cx: number, cy: number, w: number, h: number, alpha: number, squeeze = 1) {
+  ctx.save();
+  ctx.globalAlpha = clamp01(alpha);
+  ctx.translate(cx, cy);
+  ctx.scale(squeeze, 1);
+  const pad = Math.min(w, h) * 0.045;
+  ctx.fillStyle = "rgb(216 221 230 / 0.12)";
+  ctx.fillRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2);
+  ctx.strokeStyle = "rgb(255 255 255 / 0.45)";
+  ctx.lineWidth = Math.max(1, pad * 0.22);
+  ctx.strokeRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2);
+  ctx.drawImage(image, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+/** "Hikoya": Blender'dagi uch sahnali oqimning taxminiy 2D ko'rinishi. */
+function drawStory(ctx: CanvasRenderingContext2D, s: MotionSettings, assets: FrameAssets, w: number, h: number, p: number) {
+  const u = Math.min(w, h);
+  const image = assets.product;
+  if (!image) {
+    drawImage3d(ctx, s, assets, w, h, p, s.duration);
+    return;
+  }
+  const fit = (sw: number, sh: number) => {
+    const k = Math.min((w * sw) / image.naturalWidth, (h * sh) / image.naturalHeight);
+    return [image.naturalWidth * k, image.naturalHeight * k] as const;
+  };
+  if (p < 0.645) {
+    // 1-2 sahna: kamera pastga suriladi
+    const pan = easeInOutCubic(range(p, 0.3, 0.4)) * h;
+    const grey = Math.round(5 + 70 * range(p, 0.36, 0.58));
+    ctx.fillStyle = `rgb(${grey} ${grey + 1} ${grey + 3})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(0, -pan);
+    // Katta shar
+    const sphere = ctx.createRadialGradient(w / 2, h * 1.25, u * 0.2, w / 2, h * 1.25, u * 1.1);
+    sphere.addColorStop(0, "rgb(70 74 80 / 0.9)");
+    sphere.addColorStop(0.92, "rgb(40 43 48 / 0.9)");
+    sphere.addColorStop(1, "rgb(200 205 212 / 0)");
+    ctx.fillStyle = sphere;
+    ctx.fillRect(0, 0, w, h * 1.4);
+    const [pw, ph] = fit(0.62, 0.52);
+    for (let i = 2; i >= 0; i--) {
+      const start = 0.03 + i * 0.03;
+      const k = easeInOutCubic(range(p, start, start + 0.14));
+      const a = range(p, start, start + 0.04) * (1 - range(p, start + 0.15, start + 0.19)) * 0.55;
+      const scale = 0.45 + 0.55 * k;
+      drawCard(ctx, image, w / 2 + (1 - k) * u * (0.25 + i * 0.12), h / 2 - (1 - k) * u * (0.3 + i * 0.1), pw * scale, ph * scale, a);
+    }
+    const mk = easeInOutCubic(range(p, 0.05, 0.2));
+    const exit = easeInOutCubic(range(p, 0.3, 0.38)) * h * 0.6;
+    drawCard(ctx, image, w / 2 - (1 - mk) * u * 0.2, h / 2 + (1 - mk) * u * 0.25 - exit, pw * (0.5 + 0.5 * mk), ph * (0.5 + 0.5 * mk), range(p, 0.04, 0.1), Math.cos((1 - mk) * 0.5));
+    ctx.restore();
+    if (p > 0.3) {
+      ctx.save();
+      ctx.translate(0, h - pan);
+      const rise = 1 - easeInOutCubic(range(p, 0.33, 0.44));
+      const pedW = w * 0.42;
+      const pedTop = h * 0.56 + rise * h * 0.5;
+      const ped = ctx.createLinearGradient(w / 2 - pedW / 2, 0, w / 2 + pedW / 2, 0);
+      ped.addColorStop(0, "#5d6066");
+      ped.addColorStop(0.5, "#a5a8ae");
+      ped.addColorStop(1, "#55585e");
+      ctx.fillStyle = ped;
+      ctx.fillRect(w / 2 - pedW / 2, pedTop, pedW, h);
+      const pop = range(p, 0.42, 0.5);
+      if (pop > 0) {
+        const [sw, sh] = fit(0.42, 0.3);
+        const k = pop < 0.62 ? (pop / 0.62) * 1.14 : 1.14 - 0.14 * ((pop - 0.62) / 0.38);
+        drawCard(ctx, image, w / 2, pedTop - (sh * k) / 2 - u * 0.02, sw * k, sh * k, 1);
+      }
+      const stacks: Array<[number, number, number]> = [[0.12, 9, 0.4], [0.88, 11, 0.43], [0.2, 6, 0.46], [0.8, 7, 0.48]];
+      for (const [x, count, start] of stacks) {
+        const grow = easeInOutCubic(range(p, start, start + 0.1));
+        const coin = u * 0.035;
+        for (let c = 0; c < Math.round(count * grow); c++) {
+          ctx.fillStyle = c % 2 ? "#b9bcc2" : "#d7dade";
+          ctx.fillRect(w * x - u * 0.07, h * 0.95 - (c + 1) * coin, u * 0.14, coin * 0.86);
+        }
+      }
+      ctx.restore();
+    }
+  } else {
+    // 3-sahna: oq fon, rasm fokusga keladi, urg'u rangidagi shar yonadi
+    ctx.fillStyle = "#f2f3f5";
+    ctx.fillRect(0, 0, w, h);
+    const [cw, ch] = fit(0.6, 0.42);
+    const k = easeInOutCubic(range(p, 0.645, 0.76));
+    const blur = Math.round((1 - range(p, 0.68, 0.76) + range(p, 0.93, 1)) * u * 0.03);
+    ctx.save();
+    if (blur > 0) ctx.filter = `blur(${blur}px)`;
+    const cy = h * 0.52;
+    drawCard(ctx, image, w / 2, cy, cw * (0.5 + 0.5 * k), ch * (0.5 + 0.5 * k), 1, Math.max(0.05, Math.abs(Math.cos((1 - k) * 2.1))));
+    const r = u * 0.065;
+    const drop = 1 - easeInOutCubic(range(p, 0.77, 0.83));
+    const oy = cy - ch / 2 - r * 2.2 - drop * h * 0.6;
+    const lit = range(p, 0.86, 0.9);
+    if (lit > 0) {
+      const halo = ctx.createRadialGradient(w / 2, oy, r, w / 2, oy, r * 6);
+      halo.addColorStop(0, s.colors.accent);
+      halo.addColorStop(1, "rgb(255 255 255 / 0)");
+      ctx.globalAlpha = lit * 0.6;
+      ctx.fillStyle = halo;
+      ctx.fillRect(w / 2 - r * 6, oy - r * 6, r * 12, r * 12);
+      ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    ctx.arc(w / 2, oy, r, 0, Math.PI * 2);
+    ctx.fillStyle = lit > 0 ? s.colors.accent : "#c9ccd1";
+    ctx.fill();
+    if (s.headline.trim() && p > 0.8) {
+      const size = fitFont(ctx, s.headline, w * 0.85, u * 0.07, 800);
+      ctx.globalAlpha = range(p, 0.8, 0.88);
+      ctx.font = `800 ${size}px ${FONT}`;
+      ctx.fillStyle = "#16181b";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.headline, w / 2, cy + ch / 2 + u * 0.1);
+    }
+    ctx.restore();
+  }
+  // Chaqnash, boshida qorong'idan, oxirida oqqa erish
+  const flash = Math.max(range(p, 0.585, 0.625) * (1 - range(p, 0.665, 0.72)), range(p, 0.95, 1));
+  if (flash > 0) {
+    ctx.fillStyle = `rgb(255 255 255 / ${flash})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const black = 1 - range(p, 0, 0.06);
+  if (black > 0) {
+    ctx.fillStyle = `rgb(0 0 0 / ${black})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
 /** Bitta kadrni chizadi. `time` — soniyalarda. */
 export function drawFrame(ctx: CanvasRenderingContext2D, settings: MotionSettings, assets: FrameAssets, width: number, height: number, time: number) {
   const p = clamp01(time / settings.duration);
   ctx.save();
   ctx.clearRect(0, 0, width, height);
+  if (settings.template === "story") {
+    drawStory(ctx, settings, assets, width, height, p);
+    ctx.restore();
+    return;
+  }
+  if (settings.template === "image-3d") {
+    drawImage3d(ctx, settings, assets, width, height, p, settings.duration);
+    ctx.restore();
+    return;
+  }
   if (settings.template === "video-fx") {
     drawVideoFx(ctx, settings, assets, width, height, p);
     ctx.restore();

@@ -18,11 +18,12 @@ import sys
 import time
 
 import bpy
+from mathutils import Vector
 
 RATIOS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1)}
 RESOLUTIONS = {"360p": 360, "720p": 720, "1080p": 1080, "2160p": 2160}
-TEMPLATES = ("logo-reveal", "product-spin", "text-promo", "video-fx")
-CAMERAS = ("static", "push", "orbit")
+TEMPLATES = ("logo-reveal", "product-spin", "text-promo", "video-fx", "image-3d", "story")
+CAMERAS = ("static", "push", "orbit", "tilt", "float")
 ENGINES = ("eevee", "cycles")
 MATERIALS = {"matte": (0.0, 0.8), "glossy": (0.0, 0.18), "metal": (1.0, 0.28)}
 FPS = (24, 30, 60)
@@ -100,6 +101,8 @@ def load_params(path):
     template = choice("template", TEMPLATES)
     if template == "product-spin" and product_path is None:
         raise ParamError("product-spin shabloni uchun mahsulot rasmi kerak")
+    if template in ("image-3d", "story") and product_path is None:
+        raise ParamError("image-3d uchun rasm kerak")
 
     return {
         "headline": check_text(data.get("headline"), "headline", 40),
@@ -570,7 +573,8 @@ def build_scene(p):
     camera = add_object(bpy.data.objects.new("camera", camera_data))
     distance = 8 * (long_side / short_side) / 0.72
     camera.rotation_euler = (math.radians(90), 0, 0)
-    move = "static" if p["template"] == "video-fx" else p["camera"]
+    # video-fx va image-3d: kamera o'z builder'ida boshqariladi
+    move = "static" if p["template"] in ("video-fx", "image-3d", "story") else p["camera"]
     if move == "orbit":
         # Kamera markaz atrofida sekin aylanadi
         pivot = add_object(bpy.data.objects.new("pivot", None))
@@ -586,6 +590,10 @@ def build_scene(p):
     template = p["template"]
     if template == "product-spin":
         build_product(p, total)
+    elif template == "story":
+        build_story(p, total, camera, distance, long_side / short_side if wide else short_side / long_side)
+    elif template == "image-3d":
+        build_image_3d(p, total, camera, distance, long_side / short_side if wide else short_side / long_side)
     elif template == "video-fx":
         build_video_fx(p, total, long_side / short_side if wide else short_side / long_side)
         camera_shake(camera, total * 0.18, 0.1)
@@ -594,6 +602,401 @@ def build_scene(p):
         camera_shake(camera, total * 0.2, 0.16)
     else:
         build_logo_reveal(p, total)
+
+
+def build_image_3d(p, total, camera, distance, aspect):
+    """Foydalanuvchi rasmining o'zi 3D sahnada harakatlanadi: shablon bezaklari yo'q.
+    Orqa fon: shu rasm kattalashtirilib, qoraytirilib, chuqurlik (DOF) bilan xiralashtiriladi.
+    Harakat (p["camera"]): push — yaqinlashish, tilt — 3D burilish, float — suzish, orbit — atrofida aylanish, static — turg'un."""
+    if aspect >= 1:
+        half_w, half_h = 4.0 * aspect, 4.0
+    else:
+        half_w, half_h = 4.0, 4.0 / aspect
+    move = p["camera"]
+    image = bpy.data.images.load(p["product_path"])
+    iw, ih = image.size
+    if iw == 0 or ih == 0:
+        raise ParamError("rasmni o'qib bo'lmadi")
+
+    # Orqa fon: rasm kadrni to'liq qoplaydi (uzoqda, xira va qorong'iroq)
+    back_depth = 9.0
+    grow = (distance + back_depth) / distance
+    cover = max(half_w * 2 / iw, half_h * 2 / ih) * grow * 1.15
+    bw, bh = iw * cover / 2, ih * cover / 2
+    back_mesh = bpy.data.meshes.new("backdrop")
+    back_mesh.from_pydata([(-bw, 0, -bh), (bw, 0, -bh), (bw, 0, bh), (-bw, 0, bh)], [], [(0, 1, 2, 3)])
+    uv = back_mesh.uv_layers.new(name="uv")
+    for index, coords in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[index].uv = coords
+    back_material = flat_material("backdrop", image=image)
+    emission = next(node for node in back_material.node_tree.nodes if node.type == "EMISSION")
+    emission.inputs["Strength"].default_value = 0.16
+    backdrop = add_object(bpy.data.objects.new("backdrop", back_mesh), back_material)
+    backdrop.location = (0, back_depth, 0)
+
+    # Asosiy rasm: kadrning ~74% iga sig'adi, nisbati saqlanadi
+    fit = min(half_w * 2 * 0.74 / iw, half_h * 2 * 0.74 / ih)
+    longest = max(iw, ih) * fit
+    pivot = add_object(bpy.data.objects.new("pivot", None))
+    photo, pw, ph = image_plane("photo", p["product_path"], longest, "photo")
+    photo.parent = pivot
+    # Soya: rasm orqasida biroz siljigan qora yarim shaffof sirt
+    shadow_material, _ = fade_material("shadow", "#000000", 0.55)
+    shadow = add_object(bpy.data.objects.new("shadow", bpy.data.meshes.new("shadow")), shadow_material)
+    sw, sh = pw / 2 * 1.03, ph / 2 * 1.03
+    shadow.data.from_pydata([(-sw, 0, -sh), (sw, 0, -sh), (sw, 0, sh), (-sw, 0, sh)], [], [(0, 1, 2, 3)])
+    shadow.data.update()
+    shadow.parent = pivot
+    shadow.location = (pw * 0.035, 0.25, -ph * 0.045)
+    # Yengil yorug' ramka: qorong'i rasm ham fondan ajralib tursin
+    rim_material, _ = fade_material("rim", "#ffffff", 0.18)
+    rim = add_object(bpy.data.objects.new("rim", bpy.data.meshes.new("rim")), rim_material)
+    rw, rh = pw / 2 + 0.06, ph / 2 + 0.06
+    rim.data.from_pydata([(-rw, 0, -rh), (rw, 0, -rh), (rw, 0, rh), (-rw, 0, rh)], [], [(0, 1, 2, 3)])
+    rim.data.update()
+    rim.parent = pivot
+    rim.location = (0, 0.02, 0)
+
+    # Chuqurlik: fokus rasmda, orqa fon xira
+    camera.data.dof.use_dof = True
+    camera.data.dof.focus_distance = distance
+    camera.data.dof.aperture_fstop = 0.12
+
+    if move == "push":
+        key(camera, "location", 1, (0, -distance, 0))
+        key(camera, "location", total, (0, -distance * 0.8, 0))
+        # Fokus kamera bilan birga siljiydi: rasm doim tiniq
+        for frame, dist in ((1, distance), (total, distance * 0.8)):
+            camera.data.dof.focus_distance = dist
+            camera.data.dof.keyframe_insert(data_path="focus_distance", frame=frame)
+        key(pivot, "rotation_euler", 1, (0, 0, math.radians(-2)))
+        key(pivot, "rotation_euler", total, (0, 0, math.radians(2)))
+    elif move == "tilt":
+        key(pivot, "rotation_euler", 1, (math.radians(8), 0, math.radians(-20)))
+        key(pivot, "rotation_euler", total, (math.radians(-5), 0, math.radians(20)))
+    elif move == "orbit":
+        key(pivot, "rotation_euler", 1, (0, 0, math.radians(-38)))
+        key(pivot, "rotation_euler", total, (0, 0, math.radians(38)))
+    elif move == "float":
+        fps = bpy.context.scene.render.fps
+        step = max(1, round(fps * 0.75))
+        for index, frame in enumerate(range(1, total + 1, step)):
+            phase = index * 0.9
+            key(pivot, "location", frame, (0, 0, 0.16 * math.sin(phase)))
+            key(pivot, "rotation_euler", frame, (math.radians(4 * math.sin(phase + 1.2)), 0, math.radians(6 * math.sin(phase * 0.7))))
+
+    # Yumshoq yorug'lik nuri rasm ustidan bir marta o'tadi
+    sweep = add_object(bpy.data.objects.new("sweep", None))
+    sweep.rotation_euler = (0, math.radians(20), 0)
+    for index, (width, alpha) in enumerate(((0.2, 0.22), (0.7, 0.09), (1.4, 0.04))):
+        material, _ = fade_material(f"sweep{index}", "#ffffff", alpha)
+        strip = add_object(bpy.data.objects.new(f"sweep{index}", bpy.data.meshes.new(f"sweep{index}")), material)
+        strip.data.from_pydata([(-width / 2, 0, -half_h * 2.5), (width / 2, 0, -half_h * 2.5), (width / 2, 0, half_h * 2.5), (-width / 2, 0, half_h * 2.5)], [], [(0, 1, 2, 3)])
+        strip.data.update()
+        strip.parent = sweep
+    key(sweep, "location", 1, (-half_w - 3, -0.5, 0))
+    key(sweep, "location", total * 0.35, (-half_w - 3, -0.5, 0))
+    key(sweep, "location", total * 0.7, (half_w + 3, -0.5, 0))
+
+    # Matn faqat foydalanuvchi yozgan bo'lsa (pastki qismda)
+    if p["headline"].strip():
+        title = add_text("title", p["headline"], 0.75, -half_h * 0.8, flat_material("text", p["colors"]["text"]), half_w * 1.7)
+        title.location.y = -0.8
+        pop_in(title, total * 0.15, total * 0.3, 0.3)
+    if p["subtitle"].strip():
+        subtitle = add_text("subtitle", p["subtitle"], 0.42, -half_h * 0.8 - 0.7, flat_material("sub", p["colors"]["accent"]), half_w * 1.7)
+        subtitle.location.y = -0.8
+        pop_in(subtitle, total * 0.25, total * 0.4, 0.25)
+
+    # Boshida va oxirida qoradan ochilish/yopilish
+    cover_material, cover_mix = fade_material("cover", "#000000", 1.0)
+    curtain = disc("curtain", 60, cover_material, 8)
+    curtain.location = (0, -distance * 0.75, 0)
+    key_alpha(cover_mix, 1, 1.0)
+    key_alpha(cover_mix, total * 0.08, 0.0)
+    key_alpha(cover_mix, total * 0.93, 0.0)
+    key_alpha(cover_mix, total, 1.0)
+
+
+def ease_key(obj, path, frames_values):
+    for frame, value in frames_values:
+        key(obj, path, frame, value)
+
+
+def image_material(name, image, alpha=1.0, strength=1.0):
+    """Rasm materiali, shaffofligini animatsiya qilsa bo'ladi. Qaytaradi: (material, alfa tuguni)."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    nodes.clear()
+    output = nodes.new("ShaderNodeOutputMaterial")
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Strength"].default_value = strength
+    transparent = nodes.new("ShaderNodeBsdfTransparent")
+    mix = nodes.new("ShaderNodeMixShader")
+    multiply = nodes.new("ShaderNodeMath")
+    multiply.operation = "MULTIPLY"
+    multiply.inputs[1].default_value = alpha
+    links.new(texture.outputs["Color"], emission.inputs["Color"])
+    links.new(texture.outputs["Alpha"], multiply.inputs[0])
+    links.new(multiply.outputs["Value"], mix.inputs["Fac"])
+    links.new(transparent.outputs["BSDF"], mix.inputs[1])
+    links.new(emission.outputs["Emission"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], output.inputs["Surface"])
+    try:
+        material.surface_render_method = "BLENDED"
+    except (AttributeError, TypeError):
+        pass
+    return material, multiply
+
+
+def key_value(socket, frame, value):
+    socket.default_value = value
+    socket.keyframe_insert(data_path="default_value", frame=max(1, round(frame)))
+
+
+def quad(name, w, h, material):
+    obj = add_object(bpy.data.objects.new(name, bpy.data.meshes.new(name)), material)
+    obj.data.from_pydata([(-w / 2, 0, -h / 2), (w / 2, 0, -h / 2), (w / 2, 0, h / 2), (-w / 2, 0, h / 2)], [], [(0, 1, 2, 3)])
+    uv = obj.data.uv_layers.new(name="uv")
+    for index, coords in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[index].uv = coords
+    obj.data.update()
+    return obj
+
+
+def glass_card(name, image, pw, ph, alpha=1.0):
+    """Shisha karta: rasm + yorug' ramka + shaffof shisha qatlam. Qaytaradi: (ota obyekt, rasm alfa tuguni, ramka alfa tuguni)."""
+    root = add_object(bpy.data.objects.new(name, None))
+    pad = min(pw, ph) * 0.045
+    glass_mat, glass_mix = fade_material(f"{name}_glass", "#d8dde6", 0.1 * alpha)
+    glass = quad(f"{name}_glass", pw + pad * 2, ph + pad * 2, glass_mat)
+    glass.parent = root
+    glass.location = (0, 0.03, 0)
+    rim_mat, rim_mix = fade_material(f"{name}_rim", "#ffffff", 0.35 * alpha)
+    for index, (w, h, x, z) in enumerate(((pw + pad * 2, pad * 0.22, 0, (ph / 2 + pad)), (pw + pad * 2, pad * 0.22, 0, -(ph / 2 + pad)), (pad * 0.22, ph + pad * 2, (pw / 2 + pad), 0), (pad * 0.22, ph + pad * 2, -(pw / 2 + pad), 0))):
+        edge = quad(f"{name}_edge{index}", w, h, rim_mat)
+        edge.parent = root
+        edge.location = (x, -0.01, z)
+    photo_mat, photo_alpha = image_material(f"{name}_photo", image, alpha)
+    photo = quad(f"{name}_photo", pw, ph, photo_mat)
+    photo.parent = root
+    return root, photo_alpha, (glass_mix, rim_mix)
+
+
+def primitive(kind, name, material, **kwargs):
+    if kind == "sphere":
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, **kwargs)
+    else:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, **kwargs)
+    obj = bpy.context.active_object
+    obj.name = name
+    bpy.ops.object.shade_smooth()
+    obj.data.materials.append(material)
+    return obj
+
+
+def area_light(name, location, target, energy, size, color=(1.0, 1.0, 1.0)):
+    light = bpy.data.lights.new(name, type="AREA")
+    light.energy = energy
+    light.size = size
+    light.color = color
+    obj = add_object(bpy.data.objects.new(name, light))
+    obj.location = location
+    direction = Vector(target) - Vector(location)
+    obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    return obj
+
+
+def build_story(p, total, camera, distance, aspect):
+    """Hikoya: rasm qahramon bo'lgan uch sahnali motion dizayn, kesimsiz bitta kamera oqimi.
+    1) Qorong'i: shisha kartalar 3D'da uchib kelib bittaga birlashadi, orqada katta shar va xira nuqtalar.
+    2) Kamera pastga suriladi: ustun ko'tariladi, ustida rasm, atrofida metall ustunlar o'sadi, sahna yorishadi.
+    3) Oq chaqnash: oq sahnada rasm fokusga keladi, tepadan urg'u rangidagi shar tushib yonadi, oxiri xiralashib oqqa eriydi."""
+    scene = bpy.context.scene
+    scene.render.use_motion_blur = True
+    scene.render.motion_blur_shutter = 0.5
+    half_w, half_h = (4.0 * aspect, 4.0) if aspect >= 1 else (4.0, 4.0 / aspect)
+    image = bpy.data.images.load(p["product_path"])
+    iw, ih = image.size
+    if iw == 0 or ih == 0:
+        raise ParamError("rasmni o'qib bo'lmadi")
+    T = lambda f: max(1, round(total * f))  # noqa: E731 - ulush → kadr
+    accent = p["colors"]["accent"]
+    dark = p["colors"]["background"]
+
+    # Sahnalar bir-birining ostida: kamera pastga oqadi
+    gap = half_h * 2.4
+    z_a, z_b, z_c = 0.0, -gap, -gap * 3
+
+    # Dunyo rangi: qorong'i → kulrang (2-sahna yorishadi) → oq (chaqnash ostida)
+    world_color = scene.world.node_tree.nodes["Background"].inputs["Color"]
+    for f, color in ((0.0, dark), (0.36, dark), (0.58, "#4a4d52"), (0.625, "#4a4d52"), (0.635, "#f2f3f5")):
+        key_value(world_color, T(f), linear_rgba(color))
+
+    def fit_card(share_w, share_h):
+        k = min(half_w * 2 * share_w / iw, half_h * 2 * share_h / ih)
+        return iw * k, ih * k
+
+    # --- 1-sahna -------------------------------------------------------------
+    sphere_mat = surface_material("planet", shade("#3a3d42", 1.0), 0.0, 0.32)
+    planet = primitive("sphere", "planet", sphere_mat, radius=half_w * 1.9, location=(0, 14, z_a - half_w * 2.3))
+    area_light("planet_rim", (0, 26, z_a + half_h * 2.2), planet.location, 9000, 14)
+    area_light("a_key", (-3, -6, z_a + 4), (0, 0, z_a), 260, 6)
+    bokeh_mat, _ = fade_material("bokeh", "#ffffff", 0.55)
+    for index in range(16):
+        r = 0.12 + (index * 37 % 10) * 0.03
+        dot = disc(f"bokeh{index}", r, bokeh_mat, 24)
+        dot.location = (((index * 53) % 17 / 8.5 - 1) * half_w * 1.4, 5 + (index * 29) % 9, z_a + ((index * 71) % 19 / 9.5 - 1) * half_h * 1.3)
+        key(dot, "location", 1, dot.location)
+        key(dot, "location", T(0.4), (dot.location.x, dot.location.y, dot.location.z + 0.8))
+
+    pw, ph = fit_card(0.62, 0.52)
+    main, main_alpha, _ = glass_card("hero", image, pw, ph)
+    ease_key(main, "location", ((1, (-1.2, 7, z_a - 1.5)), (T(0.05), (-1.2, 7, z_a - 1.5)), (T(0.2), (0, 0, z_a)), (T(0.3), (0, -0.3, z_a + 0.15)), (T(0.38), (0, -0.3, z_a + half_h * 2.2))))
+    ease_key(main, "rotation_euler", ((1, (math.radians(12), 0, math.radians(-28))), (T(0.05), (math.radians(12), 0, math.radians(-28))), (T(0.2), (math.radians(4), 0, math.radians(-6))), (T(0.3), (0, 0, math.radians(3)))))
+    key_value(main_alpha.inputs[1], 1, 0.0)
+    key_value(main_alpha.inputs[1], T(0.04), 0.0)
+    key_value(main_alpha.inputs[1], T(0.1), 1.0)
+    # Arvoh kartalar: orqadan qatlam-qatlam uchib kelib asosiy kartaga qo'shiladi
+    for index, (start, offset) in enumerate(((0.03, (1.6, 4.5, 1.8)), (0.06, (2.8, 9, 3.4)), (0.09, (-2.4, 11, 2.6)))):
+        ghost, ghost_alpha, (glass_mix, rim_mix) = glass_card(f"ghost{index}", image, pw, ph, 0.55)
+        ease_key(ghost, "location", ((1, offset), (T(start), offset), (T(start + 0.14), (0, 0.25 + index * 0.25, z_a)), (T(start + 0.17), (0, 0.25 + index * 0.25, z_a))))
+        ease_key(ghost, "rotation_euler", ((1, (math.radians(14), 0, math.radians(-30 + index * 8))), (T(start + 0.14), (0, 0, 0))))
+        for socket, value in ((ghost_alpha.inputs[1], 0.55), (glass_mix.inputs["Fac"], 0.06), (rim_mix.inputs["Fac"], 0.25)):
+            key_value(socket, 1, 0.0)
+            key_value(socket, T(start), 0.0)
+            key_value(socket, T(start + 0.04), value)
+            key_value(socket, T(start + 0.15), value)
+            key_value(socket, T(start + 0.19), 0.0)
+    if p["subtitle"].strip():
+        sub = add_text("subtitle", p["subtitle"], 0.5, z_a + ph / 2 + 0.9, flat_material("sub", p["colors"]["text"]), half_w * 1.7)
+        sub.location.y = -0.4
+        pop_in(sub, T(0.16), T(0.24), 0.3)
+
+    # --- 2-sahna -------------------------------------------------------------
+    metal = surface_material("metal", "#c9ccd1", 1.0, 0.24)
+    stone = surface_material("pedestal", "#8d9096", 0.0, 0.42)
+    planet_b = primitive("sphere", "planet_b", surface_material("planet_b", "#6c7076", 0.0, 0.3), radius=half_w * 0.75, location=(0.6, 20, z_b + half_h * 0.55))
+    area_light("b_key", (-5, -7, z_b + 6), (0, 1, z_b), 900, 7)
+    area_light("b_rim", (5, 9, z_b + 5), (0, 1, z_b), 2200, 6)
+    area_light("b_back", (0, 24, z_b + half_h * 2.5), planet_b.location, 6000, 12)
+    ped_h = half_h * 1.1
+    ped_top = z_b - half_h * 0.12
+    pedestal = primitive("cylinder", "pedestal", stone, radius=half_w * 0.42, depth=ped_h, location=(0, 1.5, ped_top - ped_h / 2))
+    ease_key(pedestal, "location", ((1, (0, 1.5, ped_top - ped_h / 2 - half_h * 1.6)), (T(0.33), (0, 1.5, ped_top - ped_h / 2 - half_h * 1.6)), (T(0.44), (0, 1.5, ped_top - ped_h / 2))))
+    sw, sh = fit_card(0.42, 0.3)
+    stand, stand_alpha, _ = glass_card("stand", image, sw, sh)
+    stand.location = (0, 1.3, ped_top + sh / 2 + 0.15)
+    stand.rotation_euler = (math.radians(-10), 0, math.radians(-8))
+    pop_overshoot(stand, T(0.42), T(0.5), 0.6)
+    ease_key(stand, "rotation_euler", ((T(0.5), (math.radians(-10), 0, math.radians(-8))), (T(0.62), (math.radians(-6), 0, math.radians(8)))))
+    # Metall ustunlar (tangalar) navbatma-navbat o'sadi; oldingilari fokusdan tashqarida xira
+    coin_r, coin_t = 0.5, 0.15
+    stacks = ((-0.78, 0.5, 9, 0.4), (0.8, 0.2, 11, 0.43), (-0.5, -2.8, 6, 0.46), (0.62, -3.4, 7, 0.48), (1.05, 4.5, 13, 0.41), (-1.1, 5.0, 12, 0.45))
+    for index, (x_share, y, count, start) in enumerate(stacks):
+        base = add_object(bpy.data.objects.new(f"stack{index}", None))
+        base.location = (x_share * half_w, y, z_b - half_h * 0.8)
+        for c in range(count):
+            coin = primitive("cylinder", f"coin{index}_{c}", metal, radius=coin_r, depth=coin_t, location=(0, 0, 0))
+            coin.parent = base
+            coin.location = ((c * 7 % 5 - 2) * 0.012, 0, coin_t / 2 + c * (coin_t + 0.012))
+        ease_key(base, "scale", ((1, (1, 1, 0.001)), (T(start), (1, 1, 0.001)), (T(start + 0.1), (1, 1, 1))))
+    # Yorug'lik chaqnog'i 2-sahnadan o'tadi
+    flare_mat, flare_mix = fade_material("flare", "#ffffff", 0.0)
+    flare = disc("flare", 0.35, flare_mat, 32)
+    ease_key(flare, "location", ((T(0.44), (half_w * 0.9, -1, z_b + half_h * 0.8)), (T(0.6), (half_w * 0.3, -1, z_b + half_h * 0.35))))
+    key_value(flare_mix.inputs["Fac"], T(0.44), 0.0)
+    key_value(flare_mix.inputs["Fac"], T(0.5), 0.9)
+
+    # --- 3-sahna -------------------------------------------------------------
+    floor = add_object(bpy.data.objects.new("floor", bpy.data.meshes.new("floor")), surface_material("floor", "#eef0f3", 0.0, 0.5))
+    fz = z_c - half_h * 0.62
+    floor.data.from_pydata([(-40, -10, fz), (40, -10, fz), (40, 40, fz), (-40, 40, fz)], [], [(0, 1, 2, 3)])
+    floor.data.update()
+    area_light("c_key", (-3, -6, z_c + 8), (0, 0, z_c), 1400, 10)
+    area_light("c_top", (0, 2, z_c + 9), (0, 0, z_c), 900, 8)
+    cw, ch = fit_card(0.6, 0.42)
+    hero_c, _, _ = glass_card("hero_c", image, cw, ch)
+    hero_c.location = (0, 0, z_c - half_h * 0.05)
+    ease_key(hero_c, "rotation_euler", ((T(0.64), (0, math.radians(-120), math.radians(-10))), (T(0.76), (0, math.radians(4), 0)), (T(0.8), (0, 0, 0))))
+    ease_key(hero_c, "scale", ((T(0.64), (0.5, 0.5, 0.5)), (T(0.76), (1, 1, 1))))
+    orb_mat = bpy.data.materials.new("orb")
+    orb_mat.use_nodes = True
+    orb_shader = orb_mat.node_tree.nodes["Principled BSDF"]
+    orb_shader.inputs["Base Color"].default_value = linear_rgba("#d9dce0")
+    orb_shader.inputs["Roughness"].default_value = 0.15
+    orb_shader.inputs["Emission Color"].default_value = linear_rgba(accent)
+    orb_r = min(half_w, half_h) * 0.13
+    orb_z = hero_c.location.z + ch / 2 + orb_r * 2.2
+    orb = primitive("sphere", "orb", orb_mat, radius=orb_r, location=(0, 0, orb_z))
+    ease_key(orb, "location", ((1, (0, 0, orb_z + half_h * 1.6)), (T(0.77), (0, 0, orb_z + half_h * 1.6)), (T(0.83), (0, 0, orb_z - 0.12)), (T(0.86), (0, 0, orb_z))))
+    strength = orb_shader.inputs["Emission Strength"]
+    for f, v in ((0.0, 0.0), (0.86, 0.0), (0.88, 14.0), (0.89, 4.0), (0.91, 9.0)):
+        key_value(strength, T(f), v)
+    glow_light = bpy.data.lights.new("orb_light", type="POINT")
+    glow_light.color = linear_rgba(accent)[:3]
+    glow_obj = add_object(bpy.data.objects.new("orb_light", glow_light))
+    glow_obj.parent = orb
+    glow_obj.location = (0, -orb_r * 1.6, 0)
+    for f, v in ((0.0, 0.0), (0.86, 0.0), (0.9, 900.0)):
+        glow_light.energy = v
+        glow_light.keyframe_insert(data_path="energy", frame=T(f))
+    halo_mat, halo_mix = fade_material("halo", accent, 0.0)
+    halo = disc("halo", orb_r * 5, halo_mat, 48)
+    halo.parent = orb
+    halo.location = (0, 0.6, 0)
+    key_value(halo_mix.inputs["Fac"], T(0.86), 0.0)
+    key_value(halo_mix.inputs["Fac"], T(0.92), 0.18)
+    if p["headline"].strip():
+        title = add_text("title", p["headline"], 0.8, hero_c.location.z - ch / 2 - 0.9, flat_material("title", "#16181b"), half_w * 1.7)
+        title.location.y = -0.5
+        pop_in(title, T(0.8), T(0.88), 0.3)
+
+    # --- Kamera oqimi, fokus va chaqnash --------------------------------------
+    ease_key(camera, "location", (
+        (1, (0, -distance, z_a)),
+        (T(0.3), (0, -distance * 0.9, z_a)),
+        (T(0.4), (0, -distance * 0.92, z_b)),
+        (T(0.6), (0, -distance * 0.82, z_b - 0.3)),
+        (T(0.63), (0, -distance * 0.8, z_b - 0.4)),
+        (T(0.645), (0, -distance, z_c)),
+        (total, (0, -distance * 0.86, z_c)),
+    ))
+    # Fokus nuqtasi qahramon rasm bilan yuradi: rasm doim tiniq, atrof xira
+    focus = add_object(bpy.data.objects.new("focus", None))
+    camera.data.dof.use_dof = True
+    camera.data.dof.focus_object = focus
+    camera.data.dof.aperture_fstop = 0.16
+    ease_key(focus, "location", (
+        (1, (0, 0, z_a)),
+        (T(0.3), (0, -0.3, z_a)),
+        (T(0.4), (0, 1.3, z_b)),
+        (T(0.63), (0, 1.3, z_b)),
+        (T(0.645), (0, 40, z_c)),
+        (T(0.68), (0, 40, z_c)),
+        (T(0.76), (0, 0, z_c)),
+        (T(0.93), (0, 0, z_c)),
+        (total, (0, -distance * 0.6, z_c)),
+    ))
+    flash_mat, flash_mix = fade_material("flash", "#ffffff", 0.0)
+    flash = disc("flash", 6, flash_mat, 16)
+    flash.parent = camera
+    flash.location = (0, 0, -1.2)
+    flash.rotation_euler = (math.radians(-90), 0, 0)
+    for f, v in ((0.0, 0.0), (0.585, 0.0), (0.625, 1.0), (0.665, 1.0), (0.72, 0.0), (0.95, 0.0), (1.0, 1.0)):
+        key_value(flash_mix.inputs["Fac"], T(f), v)
+    # Boshlanishi qorong'idan
+    black_mat, black_mix = fade_material("black", "#000000", 1.0)
+    black = disc("black", 6, black_mat, 16)
+    black.parent = camera
+    black.location = (0, 0, -1.1)
+    black.rotation_euler = (math.radians(-90), 0, 0)
+    key_value(black_mix.inputs["Fac"], 1, 1.0)
+    key_value(black_mix.inputs["Fac"], T(0.06), 0.0)
 
 
 def build_video_fx(p, total, aspect):
@@ -728,7 +1131,18 @@ def main():
     scene = bpy.context.scene
     scene.render.filepath = output
 
-    if still:
+    frames_arg = next((a for a in args[2:] if a.startswith("--frames=")), None)
+    if still and frames_arg:
+        # Bir nechta sinov kadri bitta Blender ishga tushishida: output_<kadr>.png
+        scene.render.image_settings.file_format = "PNG"
+        stem = os.path.splitext(output)[0]
+        for frame in [int(v) for v in frames_arg.split("=")[1].split(",") if v]:
+            scene.frame_set(frame)
+            scene.render.filepath = f"{stem}_{frame:04d}.png"
+            started = time.monotonic()
+            bpy.ops.render.render(write_still=True)
+            print(f"EDITORA_PROGRESS {frame} {scene.frame_end} {time.monotonic() - started:.1f}", flush=True)
+    elif still:
         frame_arg = next((a for a in args[2:] if a.startswith("--frame=")), None)
         scene.frame_set(int(frame_arg.split("=")[1]) if frame_arg else round(scene.frame_end * 0.9))
         scene.render.image_settings.file_format = "PNG"

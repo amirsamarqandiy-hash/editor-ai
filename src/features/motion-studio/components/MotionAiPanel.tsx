@@ -12,7 +12,7 @@ import "../../video-editor/video-editor.css";
 
 type Message = { id: string; role: "user" | "assistant"; text: string };
 
-const SUGGESTIONS: TranslationKey[] = ["motion.ai.suggestion.logo", "motion.ai.suggestion.product", "motion.ai.suggestion.sale"];
+const SUGGESTIONS: TranslationKey[] = ["motion.ai.suggestion.image3d", "motion.ai.suggestion.imageFloat", "motion.ai.suggestion.videoFx"];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 export type MotionChanges = Partial<Omit<MotionSettings, "colors">> & { colors?: Partial<MotionColors> };
@@ -50,7 +50,7 @@ export type MotionAiAssets = { logo?: string; product?: string; video?: string }
 /** AI uchun oddiy so'z bilan: qaysi joyga fayl yuklangan, qaysi biri bo'sh. */
 function describeAssets(assets: MotionAiAssets): string {
   const slot = (label: string, name?: string) => `${label}: ${name ? `YUKLANGAN (${name.slice(0, 80)})` : "bo'sh"}`;
-  return [slot("Mahsulot surati", assets.product), slot("Logo", assets.logo), slot("Video", assets.video)].join("; ");
+  return [slot("Rasm", assets.product), slot("Video", assets.video), slot("Logo", assets.logo)].join("; ");
 }
 
 type Props = {
