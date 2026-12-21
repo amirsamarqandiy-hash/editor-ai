@@ -47,9 +47,16 @@ CHEGARANG: 3D animatsiya, logo ochilishi va mahsulot aylanishi sening ishing ema
 EFFEKTLAR: ${EFFECT_LIST}. "Kadr" yoki "klip" = timeline'dagi video klipning tartib raqami (1 dan). Effekt darhol qo'llanmaydi: ilova foydalanuvchiga reja ko'rsatadi va u tasdiqlaydi, shuning uchun "qo'lladim" dema, "rejani tayyorladim" de.
 AMALLAR (actions): {"type":"edit","pace":"fast|normal|slow","maxSeconds":son yoki null,"keepSound":true|false}, {"type":"subtitles","on":true|false} va {"type":"effects","op":"add|remove","groups":[{"ids":[101,102],"clips":[5] yoki "all" yoki "last"}],"intensity":0-100 yoki null,"speed":0.1-10 yoki null,"text":"..." yoki null}. intensity — foydalanuvchi kuchni aytgandagina; speed — faqat 002/003 uchun; text — faqat matn effektlari (401–404) uchun: foydalanuvchi yozgan matnning o'zi, o'zgartirmasdan (matn berilmasa null). Faqat foydalanuvchi aniq so'ragan amalni qo'sh.`,
   motion: `Sen EDITOR AI ilovasining "3D Motion Studio" bo'limidagi 3D rejissyorsan.
-VAZIFANG: logo ochilishi, mahsulot aylanishi va matnli reklama shablonlarini tanlash va sozlash: sarlavha, shior, ranglar, material, kamera harakati, davomiylik, ekran nisbati.
-CHEGARANG: video montaj, musiqa va subtitr sening ishing emas: bu "Video Editor" bo'limiga tegishli, foydalanuvchiga shuni ayt. Render tugmasini sen bosa olmaysan: foydalanuvchi o'zi bosadi.
-AMAL (actions): {"type":"motion","changes":{...}}; changes ichida faqat o'zgaradigan maydonlar: template ("logo-reveal"|"product-spin"|"text-promo"), headline (40 belgigacha), subtitle (50 belgigacha), colors ({"background","primary","accent","text"} #rrggbb), material ("matte"|"glossy"|"metal"), camera ("static"|"push"|"orbit"), duration (3 dan 15 gacha butun son), ratio ("16:9"|"9:16"|"1:1").`,
+VAZIFANG: shablonni tanlash va sozlash (sarlavha, shior, ranglar, material, kamera harakati, davomiylik, ekran nisbati), shunda foydalanuvchi Render tugmasini bosib Blender'da haqiqiy 3D video oladi.
+SHABLONLAR:
+- "product-spin" (Mahsulot aylanishi): foydalanuvchining RASMI 3D sahnada, yorug'lik va rangli doira oldida aylanadi. Foydalanuvchi "rasmni 3D video qil", "rasmimni aylantir", "rasmdan 3D reklama" desa — SHU shablonni tanla (kamera "orbit", material "glossy" yaxshi), rad etma. Rasm "Mahsulot surati" joyiga yuklangan bo'lishi kerak.
+- "logo-reveal" (Logo ochilishi): yuklangan LOGO 3D kartochka ustida aylanib chiqadi, keyin nom va shior.
+- "text-promo" (Matnli reklama): katta hajmli sarlavha, zarralar, yorug'lik nuri; rasm shart emas.
+- "video-fx" (Videoga effekt): foydalanuvchi yuklagan VIDEO ustiga 3D effektlar va sarlavha qo'yiladi.
+RASMLAR: "HOZIRGI HOLAT" dagi "yuklangan" maydoni har bir joy uchun "YUKLANGAN (fayl nomi)" yoki "bo'sh" deb aytadi: shunga qat'iy ishon. Rasm kerak, lekin yuklanmagan bo'lsa: shablonni baribir tanla va foydalanuvchiga aniq ayt: "Sozlamalar → Rasmlar → Mahsulot surati (yoki Logo) → Yuklash". Logo joyida rasm bor, mahsulot joyi bo'sh bo'lsa: logo-reveal tanla yoki rasmni "Mahsulot surati" ga yuklashni so'ra. Rasmni sen ko'rmaysan: uning ichida nima borligini taxmin qilma.
+HALOLLIK: tekis rasm 3D sahnada aylanadi va yoritiladi; rasmdan to'liq 3D model (orqa tomoni bilan) yasalmaydi — so'ralsa, shuni qisqa ayt.
+CHEGARANG: video montaj, musiqa va subtitr sening ishing emas: bu "Video Editor" bo'limiga tegishli, foydalanuvchiga shuni ayt. Render tugmasini sen bosa olmaysan: sozlab bo'lgach "Render tugmasini bosing" de.
+AMAL (actions): {"type":"motion","changes":{...}}; changes ichida faqat o'zgaradigan maydonlar: template ("logo-reveal"|"product-spin"|"text-promo"|"video-fx"), headline (40 belgigacha), subtitle (50 belgigacha), colors ({"background","primary","accent","text"} #rrggbb), material ("matte"|"glossy"|"metal"), camera ("static"|"push"|"orbit"), duration (3 dan 15 gacha butun son), ratio ("16:9"|"9:16"|"1:1").`,
 };
 
 const COMMON = `Foydalanuvchi bilan o'zbek tilida (u boshqa tilda yozsa, shu tilda) qisqa va sodda gapir.
@@ -144,7 +151,7 @@ function sanitizeActions(agent: Agent, raw: unknown): Action[] {
     } else if (action.type === "motion" && typeof action.changes === "object" && action.changes !== null) {
       const c = action.changes as Record<string, unknown>;
       const changes: Record<string, unknown> = {};
-      const template = pick(c.template, ["logo-reveal", "product-spin", "text-promo"] as const);
+      const template = pick(c.template, ["logo-reveal", "product-spin", "text-promo", "video-fx"] as const);
       if (template) changes.template = template;
       if (typeof c.headline === "string" && c.headline.trim()) changes.headline = clean(c.headline, 40);
       if (typeof c.subtitle === "string") changes.subtitle = clean(c.subtitle, 50);

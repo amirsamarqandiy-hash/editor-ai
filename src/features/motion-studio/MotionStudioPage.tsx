@@ -134,6 +134,7 @@ export function MotionStudioPage() {
   const ai = aiConfigured ? (
     <MotionAiPanel
       settings={settings}
+      assets={{ logo: images.state.logo.asset?.name, product: images.state.product.asset?.name, video: video.state.asset?.name }}
       onApply={applyAi}
       canUndo={beforeAi !== null}
       onUndo={() => {

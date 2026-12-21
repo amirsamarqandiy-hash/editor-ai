@@ -44,8 +44,18 @@ function toChanges(action: AgentAction): MotionChanges | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** Qaysi fayllar yuklangan (faqat nomi): AI shablonni to'g'ri tanlashi uchun. */
+export type MotionAiAssets = { logo?: string; product?: string; video?: string };
+
+/** AI uchun oddiy so'z bilan: qaysi joyga fayl yuklangan, qaysi biri bo'sh. */
+function describeAssets(assets: MotionAiAssets): string {
+  const slot = (label: string, name?: string) => `${label}: ${name ? `YUKLANGAN (${name.slice(0, 80)})` : "bo'sh"}`;
+  return [slot("Mahsulot surati", assets.product), slot("Logo", assets.logo), slot("Video", assets.video)].join("; ");
+}
+
 type Props = {
   settings: MotionSettings;
+  assets: MotionAiAssets;
   onApply: (changes: MotionChanges) => void;
   canUndo: boolean;
   onUndo: () => void;
@@ -55,7 +65,7 @@ type Props = {
  * 3D Motion Studio'ning AI rejissyori (OpenAI). Vazifasi: shablon va sozlamalarni tanlash.
  * U faqat sozlamalarni o'zgartiradi; renderni foydalanuvchi o'zi boshlaydi.
  */
-export function MotionAiPanel({ settings, onApply, canUndo, onUndo }: Props) {
+export function MotionAiPanel({ settings, assets, onApply, canUndo, onUndo }: Props) {
   const { t } = useI18n();
   const agent = useAgent("motion");
   const [prompt, setPrompt] = useState("");
@@ -71,7 +81,7 @@ export function MotionAiPanel({ settings, onApply, canUndo, onUndo }: Props) {
     say("user", text);
     setBusy(true);
     try {
-      const context = JSON.stringify({ template: settings.template, headline: settings.headline, subtitle: settings.subtitle, colors: settings.colors, material: settings.material, camera: settings.camera, duration: settings.duration, ratio: settings.ratio });
+      const context = JSON.stringify({ template: settings.template, headline: settings.headline, subtitle: settings.subtitle, colors: settings.colors, material: settings.material, camera: settings.camera, duration: settings.duration, ratio: settings.ratio, yuklangan: describeAssets(assets) });
       const result = await agent.send(text, context);
       const changes = result.actions.map(toChanges).filter((item): item is MotionChanges => item !== null);
       if (changes.length > 0) {
